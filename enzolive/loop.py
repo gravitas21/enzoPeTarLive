@@ -56,6 +56,16 @@ ROUND_COLUMNS = ["round", "t0_Myr", "t1_Myr", "enzo_s", "gas_s", "stars_s", "par
 PARENT_COLUMNS = ["id", "enzo_id", "mode", "time", "mass", "x", "y", "z", "vx", "vy", "vz", "cell_width", "metallicity"]
 
 
+def plain(value):
+    """Text for a table cell that reads back exactly: NumPy numbers through Python's repr (NumPy's
+    str gives only 12 digits when a package has set its legacy printing, as on Rivanna)."""
+    if isinstance(value, (float, np.floating)):
+        return repr(float(value))
+    if isinstance(value, (np.integer,)):
+        return int(value)
+    return value
+
+
 def expand(config):
     """$VARS and ~ in the config's paths."""
     out = dict(config)
@@ -133,7 +143,7 @@ class Loop:
         with tmp.open("w", newline="") as f:
             w = csv.DictWriter(f, fieldnames=cols)
             w.writeheader()
-            w.writerows(rows)
+            w.writerows({k: plain(v) for k, v in r.items()} for r in rows)
         tmp.replace(self.out / name)
 
     def read_csv(self, name):

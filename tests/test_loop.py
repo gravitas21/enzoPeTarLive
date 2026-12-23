@@ -105,6 +105,17 @@ def test_resume_matches_one_go(tmp_path):
     assert [r["round"] for r in two.read_csv("rounds.csv")] == [str(k) for k in range(5)]
 
 
+def test_resume_exact_under_legacy_numpy_printing(tmp_path):
+    """Some package on Rivanna sets NumPy's legacy printing (str of a float64 = 12 digits); tables
+    must still read back exactly, or resuming re-samples from rounded parent positions."""
+    old = np.get_printoptions()
+    np.set_printoptions(legacy="1.13")
+    try:
+        test_resume_matches_one_go(tmp_path)
+    finally:
+        np.set_printoptions(**old)
+
+
 def test_failed_round_is_redone_cleanly(tmp_path):
     run, t0 = enzo_run(tmp_path)
     one = run_loop(tmp_path, "one", 5, FakeEnzo(schedule(t0)))
