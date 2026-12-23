@@ -17,8 +17,10 @@ A second route, Torch (FLASH + AMUSE + PeTar), follows later.
 
 ## Needed before stage A
 
-1. The origins2 Enzo source (modes 14/15 and the `star_births_rank_*.csv` logging); it is not
-   in the local `enzo-dev` copies (`klu_cloud` branch and `main`).
+1. ~~The origins2 Enzo source~~: https://github.com/gravitas21/enzo-dev, branch
+   `klu_cloud_new` at `fbc6550` (built on Rivanna in `~/mcsim-enzo/enzo-dev`, 16 Oct). A reading
+   copy goes in `enzo/` here (`git clone --branch klu_cloud_new https://github.com/gravitas21/enzo-dev.git enzo`;
+   ignored by git). Still to confirm: the version stamp in an origins2 output, and the build settings.
 2. The Enzo output just before the first births, copied here, to develop the restart particle
    reader/writer.
 3. A rebuild of that Enzo on Rivanna that can restart from edited outputs.
@@ -29,3 +31,18 @@ Own repository (`~/coupling/enzoPeTarLive` on Rivanna), environment, Enzo build 
 (`/scratch/$USER/enzoPeTarLive`). It may import `enzopetar` read-only; it never changes
 `~/enzopetar_env.sh`, the `enzopetar` environment or the `~/coupling/enzoPeTar` checkout that
 Stage 2 jobs reload on every resubmission.
+
+## What the Enzo source says (fbc6550)
+
+- Mode 15 (`BREG_STAR`) is `star_maker12.F`: magnetically supercritical, T < 3000 K, a
+  density threshold. A new parent sits at its cell's centre, takes `starfraction` of the cell's
+  mass at once, and gets exactly the cell's gas velocity (lines 262-276). Feedback is off in
+  origins2 (`StarParticleFeedback = 0`), and nothing accretes onto a parent afterwards. Parents
+  are ordinary star particles (`PARTICLE_TYPE_STAR`) that Enzo's own particle-mesh gravity moves.
+- `Grid_SetNewParticleIndex.C` appends each new parent to `star_births_rank_NNNNNN.csv` (code
+  units), and `enzo.C` rewrites `star_births_units.md` on every start or restart. The logs
+  append across restarts, so each stage A round can read the parents born during it.
+- For stage A: a parent's mass is stored per cell volume of the grid holding it, so stars
+  written back must be converted with their own grid's cell width; and Enzo must not move the
+  PeTar stars by itself in a way that matters between rounds (to check: how far Enzo's softened
+  gravity moves them in one round).
