@@ -50,16 +50,21 @@ Stage 2 jobs reload on every resubmission.
   PeTar stars by itself in a way that matters between rounds (to check: how far Enzo's softened
   gravity moves them in one round).
 
-## The origins2 build (from `DDxxxx/*.configure`, DD0036 and DD0037 identical)
+## The origins2 build
 
-- `Git Revision b63c8bf` on `klu_cloud_new`, not `fbc6550`, and `MACHINE-NAME: origins2`: a
-  `Make.mach.origins2` that is not in the branch, so not the `~/mcsim-enzo/enzo-dev` build
-  (`virginia`). The birth logging only exists in `fbc6550`, so the origins2 executable was most
-  likely built from b63c8bf with the logging changes not yet committed. To find on Rivanna:
-  that executable and `Make.mach.origins2`.
-- Toolchain: GCC 12.3.0 + OpenMPI 4.1.5 (Rivanna EasyBuild), HDF5, Grackle, FFTW3;
-  `-O2 -g -march=native -mcmodel=medium`; `TRANSFER` on; 64-bit floats, integers and particle
-  ids, 32-bit IO; max 145 baryon fields, 100000 subgrids, 8 tasks per node.
+- Each run folder has its own `enzo.exe` (`/scratch/nyd2jp/origins2/new_mode1{4,5}/enzo.exe`,
+  identical, md5 `f999c66a8cd9a316b7c1ed5870f7e6a1`; the run README records SHA256
+  `82a567ab...5658`). Stamped `klu_cloud_new` at `b63c8bf`, machine file `origins2`
+  (in `~/mcsim-enzo/enzo-merge` and `~/mcsim-enzo/enzo-hpc`, both with uncommitted changes);
+  the run README says it includes the birth logging, so it is b63c8bf plus the changes later
+  committed as `fbc6550`. Stage A changes no Enzo code, so it runs this executable as is: no rebuild.
+- Recorded compiler: GCC 12.3.0 + OpenMPI 4.1.5 (`/apps/ebinst`), `-O2 -march=native`;
+  `TRANSFER`/photon on; 64-bit floats, integers and particle ids; 145 baryon fields.
+- At run time it needs glibc >= 2.34 (the login node is older) and `libsz`, `libgrackle-3.3.0`,
+  which no default path provides: the modules used for origins2 are still to be pinned down.
+- The mode 15 run ended at code time 0.07736 (4.20 Myr), cycle 8824, with "Successful run",
+  well before StopTime 0.096 and StopCycle 100000; the top-grid step had fallen to 2.1e-6
+  (115 yr). Any Stage A continuation past 4.2 Myr inherits that cost.
 
 ## Particles in an Enzo restart (checked on DD0037, the first output with parents)
 
