@@ -49,3 +49,28 @@ Stage 2 jobs reload on every resubmission.
   written back must be converted with their own grid's cell width; and Enzo must not move the
   PeTar stars by itself in a way that matters between rounds (to check: how far Enzo's softened
   gravity moves them in one round).
+
+## The origins2 build (from `DDxxxx/*.configure`, DD0036 and DD0037 identical)
+
+- `Git Revision b63c8bf` on `klu_cloud_new`, not `fbc6550`, and `MACHINE-NAME: origins2`: a
+  `Make.mach.origins2` that is not in the branch, so not the `~/mcsim-enzo/enzo-dev` build
+  (`virginia`). The birth logging only exists in `fbc6550`, so the origins2 executable was most
+  likely built from b63c8bf with the logging changes not yet committed. To find on Rivanna:
+  that executable and `Make.mach.origins2`.
+- Toolchain: GCC 12.3.0 + OpenMPI 4.1.5 (Rivanna EasyBuild), HDF5, Grackle, FFTW3;
+  `-O2 -g -march=native -mcmodel=medium`; `TRANSFER` on; 64-bit floats, integers and particle
+  ids, 32-bit IO; max 145 baryon fields, 100000 subgrids, 8 tasks per node.
+
+## Particles in an Enzo restart (checked on DD0037, the first output with parents)
+
+- Units: LengthUnits 3.95e20 cm (128 pc box), DensityUnits 3.8911e-24 g/cm^3, TimeUnits
+  1.714e15 s (54.31 Myr); top grid 128^3, 3 refinement levels (finest cell 0.125 pc).
+- Parameter file: `NumberOfParticles = N (do not modify)` holds the total;
+  `NumberOfParticleAttributes = 3`; `ParticleTypeInFile = 1`.
+- Hierarchy, per grid: `NumberOfParticles`, and a `ParticleFileName` line only for grids that
+  hold particles (DD0036 has none at all). Particles sit in the finest grid containing them.
+- HDF5 (`.cpuNNNN`, group `GridNNNNNNNN`): `particle_index` (int64), `particle_type` (int64,
+  2 = star), `particle_position_{x,y,z}`, `particle_velocity_{x,y,z}`, `particle_mass`,
+  `creation_time`, `dynamical_time`, `metallicity_fraction` (float64).
+- `particle_mass` is a density: mass = value x DensityUnits x (LengthUnits x dx)^3. The two
+  DD0037 parents (level 3, dx = 1/1024) are 10.003 Msun each, the `StarMakerMinimumMass`.
