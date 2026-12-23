@@ -51,6 +51,7 @@ if [[ ! -f $GR/lib/libgrackle.so ]]; then
   make machine-linux-gnu
   make opt-high
   make -j"$JOBS" "${GRMAKE[@]}"
+  mkdir -p "$GR"   # grackle's install makes include/ and lib/ but not their parent
   make install "${GRMAKE[@]}"
   cd "$LIVE"
 fi
