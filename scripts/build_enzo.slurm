@@ -34,6 +34,9 @@ echo "python3: $(command -v python3) $(python3 --version 2>&1)"
 python3 -c "print(1)" >/dev/null || { echo "python3 does not run"; exit 1; }
 H5=$(dirname "$(dirname "$(command -v h5pcc || command -v h5cc)")")
 echo "HDF5 at $H5"; ls "$H5"/lib/libhdf5.so* | head -2
+# FFTW: myProblem/TurbulenceGenerator.C needs it at link time; origins2 used the system library
+FFTW=$( [[ -e /usr/lib64/libfftw3.so ]] && echo "-lfftw3" || echo "/usr/lib64/libfftw3.so.3" )
+ls -la /usr/lib64/libfftw3.so* /usr/include/fftw3.h | head -3
 CWARN="-Wno-error=implicit-function-declaration -Wno-error=incompatible-pointer-types -Wno-error=int-conversion"
 
 # --- Grackle 3.3.0, the version origins2 linked ----------------------------------------------
@@ -75,7 +78,7 @@ sed -e "s#^MACH_TEXT .*#MACH_TEXT  = Rivanna, enzoPeTarLive rebuild of origins2#
     -e "s#^MACH_CXXFLAGS.*#MACH_CXXFLAGS = -mcmodel=medium#" \
     -e "s#^MACH_FFLAGS .*#MACH_FFLAGS   = -std=legacy -fno-second-underscore -ffixed-line-length-132 -fallow-argument-mismatch -mcmodel=medium#" \
     -e "s#^MACH_F90FLAGS .*#MACH_F90FLAGS = -std=legacy -fno-second-underscore -fallow-argument-mismatch -mcmodel=medium#" \
-    -e "s#^MACH_LDFLAGS .*#MACH_LDFLAGS  = -mcmodel=medium -Wl,-rpath,$GR/lib -Wl,-rpath,$H5/lib -lm#" \
+    -e "s#^MACH_LDFLAGS .*#MACH_LDFLAGS  = -mcmodel=medium -Wl,-rpath,$GR/lib -Wl,-rpath,$H5/lib $FFTW -lm#" \
     Make.mach.virginia > Make.mach.rivanna-live
 make machine-rivanna-live
 # the origins2 options (from its Enzo_Build / DDxxxx.configure)
