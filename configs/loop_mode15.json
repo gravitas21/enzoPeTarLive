@@ -8,6 +8,6 @@
   "dt_soft_Myr": 6.103515625e-05,
   "epsilon_pc": 0.0,
   "r_out_pc": 0.005,
-  "gas_box": {"catalogue": "REPLACE: the mode 15 replay's stellar_birth_events.csv", "cell_pc": 0.25},
+  "gas_box": {"catalogue": "/scratch/$USER/origins2/replays/mode15/stars_pooled/stellar_birth_events.csv", "cell_pc": 0.25},
   "keep_every": 8
 }
