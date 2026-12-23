@@ -78,7 +78,8 @@ sed -e "s#^MACH_TEXT .*#MACH_TEXT  = Rivanna, enzoPeTarLive rebuild of origins2#
     -e "s#^MACH_CXXFLAGS.*#MACH_CXXFLAGS = -mcmodel=medium#" \
     -e "s#^MACH_FFLAGS .*#MACH_FFLAGS   = -std=legacy -fno-second-underscore -ffixed-line-length-132 -fallow-argument-mismatch -mcmodel=medium#" \
     -e "s#^MACH_F90FLAGS .*#MACH_F90FLAGS = -std=legacy -fno-second-underscore -fallow-argument-mismatch -mcmodel=medium#" \
-    -e "s#^MACH_LDFLAGS .*#MACH_LDFLAGS  = -mcmodel=medium -Wl,-rpath,$GR/lib -Wl,-rpath,$H5/lib $FFTW -lm#" \
+    -e "s#^MACH_LDFLAGS .*#MACH_LDFLAGS  = -mcmodel=medium -Wl,-rpath,$GR/lib -Wl,-rpath,$H5/lib -lm#" \
+    -e "s#^LOCAL_LIBS_MACH .*#LOCAL_LIBS_MACH   = $FFTW -lgfortran#" \
     Make.mach.virginia > Make.mach.rivanna-live
 make machine-rivanna-live
 # the origins2 options (from its Enzo_Build / DDxxxx.configure)
