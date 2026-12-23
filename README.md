@@ -15,6 +15,18 @@ A second route, Torch (FLASH + AMUSE + PeTar), follows later.
 | B. stepped Enzo | Enzo's main loop as callable steps: advance to t, hand over new parents and the gas-only gravity at the stars, take the stars back | C++ / MPI | stage A without restart overhead; only if A shows the coupling matters or is too slow |
 | C. feedback | supernovae, winds and radiation from the individual PeTar/SeBa massive stars into the Enzo gas (Enzo's own feedback is for population particles) | yes | the full coupling |
 
+## Code
+
+- `enzolive/restart.py`: read every particle of an Enzo output in physical units
+  (`Output(...).read_particles()`), and write a copy of an output with its particles replaced
+  (`write_output(src, dst_dir, particles)`): each particle goes into the finest grid containing
+  it, with its mass converted to that grid's cells; hierarchy, parameter-file count and paths are
+  rewritten; the source output is never changed (unchanged files are hard links, changed ones copies).
+  Tests: `python -m pytest -q tests/` (one uses `data/mode15/DD0036` and `DD0037` if present).
+- `scripts/build_enzo.slurm`: rebuilds the origins2 Enzo on Rivanna (fbc6550, the origins2
+  options, Grackle 3.3.0 built from source, gcc 14.2 / OpenMPI 5.0.7 / HDF5 1.14.6) into
+  `bin/enzo.exe`, and lists any option that differs from origins2's `Enzo_Build`.
+
 ## Needed before stage A
 
 1. ~~The origins2 Enzo source~~: https://github.com/gravitas21/enzo-dev, branch

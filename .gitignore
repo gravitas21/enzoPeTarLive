@@ -2,3 +2,8 @@ __pycache__/
 *.pyc
 /data/
 enzo/
+/build/
+/opt/
+/bin/
+*.log
+.pytest_cache/

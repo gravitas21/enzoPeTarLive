@@ -1,0 +1,93 @@
+#!/bin/bash
+#SBATCH -J build_enzo
+#SBATCH -A tan_jc
+#SBATCH -p standard
+#SBATCH -N 1
+#SBATCH -c 16
+#SBATCH --mem=32G
+#SBATCH -t 02:00:00
+#SBATCH -o build_enzo.%j.log
+# Build the origins2 Enzo (klu_cloud_new at fbc6550: b63c8bf + the birth logging) on Rivanna, for
+# stage A. The executable that made origins2 cannot run here (it needs glibc 2.34), so this is a
+# rebuild with the same source and options; a no-coupling control run from the same build is the
+# reference for the coupled runs.
+#
+#   cd ~/coupling/enzoPeTarLive && sbatch scripts/build_enzo.slurm
+#
+# Everything goes under ~/coupling/enzoPeTarLive/{build,opt} (git-ignored); nothing else is touched.
+set -euo pipefail
+LIVE=${LIVE:-$HOME/coupling/enzoPeTarLive}
+ENZO_COMMIT=fbc65507a910dc9f401a59797a674b553d632804
+GRACKLE_TAG=grackle-3.3.0
+ORIGINS2_BUILD=/scratch/$USER/origins2/new_mode15/Enzo_Build
+JOBS=${SLURM_CPUS_PER_TASK:-8}
+cd "$LIVE"; mkdir -p build opt
+
+module purge
+module load gcc/14.2.0 openmpi/5.0.7 hdf5/1.14.6
+module list 2>&1
+H5=$(dirname "$(dirname "$(command -v h5pcc || command -v h5cc)")")
+echo "HDF5 at $H5"; ls "$H5"/lib/libhdf5.so* | head -2
+CWARN="-Wno-error=implicit-function-declaration -Wno-error=incompatible-pointer-types -Wno-error=int-conversion"
+
+# --- Grackle 3.3.0, the version origins2 linked ----------------------------------------------
+GR=$LIVE/opt/grackle-3.3.0
+if [[ ! -f $GR/lib/libgrackle.so ]]; then
+  rm -rf build/grackle
+  git clone -q --depth 1 --branch $GRACKLE_TAG https://github.com/grackle-project/grackle.git build/grackle
+  cd build/grackle && ./configure && cd src/clib
+  command -v libtool >/dev/null || { echo "libtool not found: try 'module load libtool'"; exit 1; }
+  # the linux-gnu machine file points at Ubuntu's HDF5; Rivanna's hdf5/1.14.6 is the MPI build,
+  # so compile with mpicc to find mpi.h
+  GRMAKE=(MACH_INSTALL_PREFIX="$GR" MACH_CC_NOMPI=mpicc MACH_LD_NOMPI=mpicc MACH_FC_NOMPI=gfortran
+          MACH_F90_NOMPI=gfortran MACH_CFLAGS="$CWARN"
+          LOCAL_INCLUDES_HDF5="-I$H5/include" LOCAL_LIBS_HDF5="-L$H5/lib -lhdf5 -lz")
+  make machine-linux-gnu
+  make opt-high
+  make -j"$JOBS" "${GRMAKE[@]}"
+  make install "${GRMAKE[@]}"
+  cd "$LIVE"
+fi
+ls -la "$GR"/lib/libgrackle*
+
+# --- Enzo ---------------------------------------------------------------------------------------
+if [[ ! -d build/enzo-dev ]]; then
+  git clone -q --branch klu_cloud_new https://github.com/gravitas21/enzo-dev.git build/enzo-dev
+fi
+cd build/enzo-dev
+git fetch -q origin klu_cloud_new
+git checkout -q $ENZO_COMMIT
+[[ -z $(git status --porcelain --untracked-files=no) ]] || { echo "source tree is not clean"; git status -s; exit 1; }
+./configure
+cd src/enzo
+sed -e "s#^MACH_TEXT .*#MACH_TEXT  = Rivanna, enzoPeTarLive rebuild of origins2#" \
+    -e "s#^MACH_FILE .*#MACH_FILE  = Make.mach.rivanna-live#" \
+    -e "s#^LOCAL_HDF5_INSTALL .*#LOCAL_HDF5_INSTALL        = $H5#" \
+    -e "s#^LOCAL_GRACKLE_INSTALL .*#LOCAL_GRACKLE_INSTALL     = $GR#" \
+    -e "s#^MACH_CFLAGS .*#MACH_CFLAGS   = -mcmodel=medium $CWARN#" \
+    -e "s#^MACH_CXXFLAGS.*#MACH_CXXFLAGS = -mcmodel=medium#" \
+    -e "s#^MACH_FFLAGS .*#MACH_FFLAGS   = -std=legacy -fno-second-underscore -ffixed-line-length-132 -fallow-argument-mismatch -mcmodel=medium#" \
+    -e "s#^MACH_F90FLAGS .*#MACH_F90FLAGS = -std=legacy -fno-second-underscore -fallow-argument-mismatch -mcmodel=medium#" \
+    -e "s#^MACH_LDFLAGS .*#MACH_LDFLAGS  = -mcmodel=medium -Wl,-rpath,$GR/lib -Wl,-rpath,$H5/lib -lm#" \
+    Make.mach.virginia > Make.mach.rivanna-live
+make machine-rivanna-live
+# the origins2 options (from its Enzo_Build / DDxxxx.configure)
+make max-subgrids-100000 max-baryons-145 max-tasks-per-node-8 memory-pool-100000 \
+     precision-64 particles-64 integers-64 particle-id-64 inits-64 io-32 use-mpi-yes \
+     taskmap-no packed-amr-yes packed-mem-no lcaperf-no papi-no python-no new-problem-types-no \
+     cuda-no ooc-boundary-no acceleration-boundary-yes opt-high testing-no photon-yes hypre-no \
+     grackle-yes
+make clean >/dev/null
+make -j"$JOBS" 2>&1 | tail -20
+ls -la enzo.exe
+mkdir -p "$LIVE/bin" && cp enzo.exe "$LIVE/bin/enzo.exe"
+
+# --- record and compare with origins2 ------------------------------------------------------------
+{ make show-version; make show-config; make show-flags; } > "$LIVE/bin/Enzo_Build" 2>&1
+sha256sum "$LIVE/bin/enzo.exe" | tee "$LIVE/bin/enzo.exe.sha256"
+echo "== options that differ from origins2 (only MACHINE lines expected)"
+diff <(sed -n '/show-config/,/show-flags/p' "$ORIGINS2_BUILD" | grep -E "^\s+(CONFIG|PARAMETER|MACHINE)" | sed 's/ *$//') \
+     <(sed -n '/show-config/,/show-flags/p' "$LIVE/bin/Enzo_Build" | grep -E "^\s+(CONFIG|PARAMETER|MACHINE)" | sed 's/ *$//') || true
+echo "== libraries"
+ldd "$LIVE/bin/enzo.exe" | grep -E "hdf5|grackle|mpi|fftw|not found" || true
+echo "BUILD OK"
