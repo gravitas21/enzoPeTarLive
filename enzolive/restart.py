@@ -108,7 +108,8 @@ class Output:
                     cols[a].append(d[a][()])
                 cols["grid"].append(np.full(g.n_particles, g.id))
         if not cols["id"]:
-            empty = {"pos": np.zeros((0, 3)), "vel": np.zeros((0, 3))}
+            empty = {"pos": np.zeros((0, 3)), "vel": np.zeros((0, 3)), "id": np.zeros(0, np.int64),
+                     "type": np.zeros(0, np.int64), "grid": np.zeros(0, int)}
             return {k: empty.get(k, np.zeros(0)) for k in cols}
         out = {k: np.concatenate(v) for k, v in cols.items()}
         out["pos"] = out["pos"] * self.length / PC

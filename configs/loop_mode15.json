@@ -1,0 +1,13 @@
+{
+  "enzo_run": "/scratch/$USER/origins2/new_mode15",
+  "start_dd": 36,
+  "enzo_exe": "$HOME/coupling/enzoPeTarLive/bin/enzo.exe",
+  "end_Myr": 4.2,
+  "round_Myr": 0.015625,
+  "bridge_dt_Myr": 0.00390625,
+  "dt_soft_Myr": 6.103515625e-05,
+  "epsilon_pc": 0.0,
+  "r_out_pc": 0.005,
+  "gas_box": {"catalogue": "REPLACE: the mode 15 replay's stellar_birth_events.csv", "cell_pc": 0.25},
+  "keep_every": 8
+}

@@ -12,6 +12,9 @@ REAL = ROOT / "data" / "mode15"
 
 PARAMS = """InitialTime         = 0.05
 StopTime            = 0.096
+TopGridDimensions   = 8 8 8
+DataDumpNumber      = 2
+dtDataDump          = 0.0016
 LengthUnits  = 3.95e+20
 DensityUnits    = 3.8911e-24
 TimeUnits    = 1.714e+15

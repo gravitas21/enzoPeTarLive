@@ -97,9 +97,10 @@ def leaf_masks(out):
 
 
 def gas_cells(out):
-    """Leaf cells: mass (Msun), density (g/cm^3), velocity (km/s), |B| (microgauss), position (pc)."""
+    """Leaf cells: mass (Msun), density (g/cm^3), velocity (km/s), |B| (microgauss), position and
+    cell width (pc)."""
     b_unit = np.sqrt(4 * np.pi * out.density) * out.velocity        # Enzo MHD field unit, gauss
-    cols = {k: [] for k in ("mass", "rho", "v", "B", "pos")}
+    cols = {k: [] for k in ("mass", "rho", "v", "B", "pos", "dx")}
     for g, m in zip(out.grids, leaf_masks(out)):
         if not m.any():
             continue
@@ -112,6 +113,7 @@ def gas_cells(out):
             cols["B"].append(np.sqrt(sum(d[f"B{a}"][()][m] ** 2 for a in "xyz")) * b_unit * 1e6)
             k, j, i = np.nonzero(m)
             cols["pos"].append((g.left + (np.stack([i, j, k], 1) + 0.5) * g.dx) * out.length / PC)
+            cols["dx"].append(np.full(len(i), g.dx * out.length / PC))
     return {k: np.concatenate(v) for k, v in cols.items()}
 
 

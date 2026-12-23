@@ -27,6 +27,13 @@ A second route, Torch (FLASH + AMUSE + PeTar), follows later.
   options, Grackle 3.3.0 built from source, gcc 14.2 / OpenMPI 5.0.7 / HDF5 1.14.6) into
   `bin/enzo.exe`, and lists any option that differs from origins2's `Enzo_Build`.
 
+- `enzolive/loop.py` (`python -m enzolive.loop CONFIG OUT`, `scripts/loop.slurm`): the stage A
+  round driver; `births.py` (new parents from the birth logs, renumbered; cumulative sampling with
+  the replays' sampler, checked to leave earlier stars unchanged; pool reservoirs kept in Enzo so
+  mass is conserved), `gasbox.py` (gas-only gravity from Enzo's leaf cells on a box aligned with
+  Enzo's cells, no yt), `stars.py` (PeTar through `enzopetar.driver.Replay`, or a ballistic
+  stand-in for tests). Tests run the loop end to end with a stand-in Enzo (`tests/fake_enzo.py`);
+  `tests/test_stars.py` (PeTar) runs only where AMUSE is installed. Config: `configs/loop_mode15.json`.
 - `enzolive/check.py` and `scripts/restart_check.slurm`: the step 2 restart checks (prepare the
   plain / rewritten / star restarts of DD0036; compare gas and particle statistics and test two
   outputs for bit-identity).
