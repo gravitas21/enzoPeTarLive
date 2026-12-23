@@ -97,8 +97,8 @@ mkdir -p "$LIVE/bin" && cp enzo.exe "$LIVE/bin/enzo.exe"
 { make show-version; make show-config; make show-flags; } > "$LIVE/bin/Enzo_Build" 2>&1
 sha256sum "$LIVE/bin/enzo.exe" | tee "$LIVE/bin/enzo.exe.sha256"
 echo "== options that differ from origins2 (only MACHINE lines expected)"
-diff <(sed -n '/show-config/,/show-flags/p' "$ORIGINS2_BUILD" | grep -E "^\s+(CONFIG|PARAMETER|MACHINE)" | sed 's/ *$//') \
-     <(sed -n '/show-config/,/show-flags/p' "$LIVE/bin/Enzo_Build" | grep -E "^\s+(CONFIG|PARAMETER|MACHINE)" | sed 's/ *$//') || true
+opts() { grep -E "^\s+(CONFIG|PARAMETER|MACHINE)" "$1" | sed 's/ *$//'; }
+diff <(opts "$ORIGINS2_BUILD") <(opts "$LIVE/bin/Enzo_Build") || true
 echo "== libraries"
 ldd "$LIVE/bin/enzo.exe" | grep -E "hdf5|grackle|mpi|fftw|not found" || true
 echo "BUILD OK"
