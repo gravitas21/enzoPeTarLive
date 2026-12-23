@@ -53,6 +53,10 @@ def test_set_param(tmp_path):
     assert p.read_text().splitlines()[0] == "StopTime            = 0.0592"
     with pytest.raises(KeyError):
         set_param(p, "Missing", 1)
+    set_param(p, "StopTime", np.float64(0.0592))       # NumPy numbers written as plain numbers
+    assert p.read_text().splitlines()[0] == "StopTime            = 0.0592"
+    set_param(p, "StopTime", np.int64(3))
+    assert p.read_text().splitlines()[0] == "StopTime            = 3"
 
 
 def test_prepare_star(tmp_path):

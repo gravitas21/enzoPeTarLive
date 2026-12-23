@@ -45,6 +45,10 @@ def set_param(path, key, value):
     hits = [i for i, l in enumerate(text) if re.match(rf"^{key}\s*=", l)]
     if len(hits) != 1:
         raise KeyError(f"{key} appears {len(hits)} times in {path}")
+    if isinstance(value, (np.floating, float)):
+        value = repr(float(value))      # NumPy 2's repr of its own floats is "np.float64(...)"
+    elif isinstance(value, (np.integer, int)):
+        value = str(int(value))
     text[hits[0]] = f"{key:<20s}= {value}"
     Path(path).write_text("\n".join(text) + "\n")
 

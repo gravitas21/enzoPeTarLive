@@ -39,7 +39,8 @@ class FakeEnzo:
             for j, (tb, x, v, m) in enumerate(born):
                 mc = m * MSUN / (o.density * (o.length * CELL) ** 3)
                 xc, vc = np.asarray(x) * PC / o.length, np.asarray(v) * KMS / o.velocity
-                f.write(",".join(map(repr, [n0 + j, 15, tb * MYR / o.time_unit, mc, *xc, *vc, 0.0, 0.0, CELL])) + "\n")
+                f.write(",".join([str(int(n0 + j)), "15"] + [repr(float(v)) for v in
+                                  (tb * MYR / o.time_unit, mc, *xc, *vc, 0.0, 0.0, CELL)]) + "\n")
         if self.fail_in_round == k:
             self.fail_in_round = None
             raise RuntimeError("simulated Enzo crash after logging births")
