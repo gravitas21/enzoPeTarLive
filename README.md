@@ -27,6 +27,36 @@ A second route, Torch (FLASH + AMUSE + PeTar), follows later.
   options, Grackle 3.3.0 built from source, gcc 14.2 / OpenMPI 5.0.7 / HDF5 1.14.6) into
   `bin/enzo.exe`, and lists any option that differs from origins2's `Enzo_Build`.
 
+## Stage A steps
+
+1. Build (`scripts/build_enzo.slurm`). Gate: `BUILD OK`, only machine lines differ from origins2.
+2. Restart checks, 12 ranks like origins2, DD0036 -> DD0037's time (0.087 Myr):
+   a. plain restart of DD0036; compare with the original DD0037 (density PDF, mass above the
+      star-formation threshold, velocity and B statistics, number/time/place of the first parents);
+   b. the same from `write_output(DD0036, ...)` with no change: must equal (a) exactly, which proves
+      Enzo accepts rewritten outputs;
+   c. the same from DD0036 with a test star written in: Enzo must keep it, move it and pull gas to it.
+3. Control run: plain restart of DD0036 to 4.2 Myr (Enzo moves its own parents). This, not
+   origins2, is the reference; (2a) says how far the rebuild alone drifts from origins2.
+4. The round driver (`enzolive/loop.py`), one round = dt:
+   a. run Enzo from the last output to t + dt (StopTime edited in a copy of the parameter file);
+   b. new parents from the birth logs (rows with creation_time in the round), removed from the output;
+   c. parents -> stars with the `enzopetar` sampler (same pooling and IMF as the replays);
+   d. PeTar moves all stars over the round in the gas of that output (`enzopetar.gas_grid`);
+   e. `write_output` puts the stars back as Enzo particles; Enzo's own drift of them is discarded.
+   Tests: mass and momentum kept across a round; a round with nothing born changes nothing but
+   positions; dt vs dt/2 on a short stretch.
+5. First coupled stretch: DD0036 -> DD0037 time, then to ~3.5 Myr, checking cost per round and
+   that stars stay where PeTar puts them.
+6. Coupled run to 4.2 Myr, compared with the control (and the Stage 1 replay): gas around the
+   clusters, star-formation history and where later stars form, cluster structure and bound mass.
+7. Then: mode 14; whether to continue past 4.2 Myr (Enzo's step had fallen to ~115 yr there); and
+   whether the difference justifies stage B.
+
+Open choices for step 4: dt (2^-6 Myr = 15.6 kyr to start); gas seen by PeTar fixed at the
+round's start, or interpolated to its end; new parents placed where Enzo moved them by the
+round's end, or rewound to their birth (the replays rewind).
+
 ## Needed before stage A
 
 1. ~~The origins2 Enzo source~~: https://github.com/gravitas21/enzo-dev, branch
