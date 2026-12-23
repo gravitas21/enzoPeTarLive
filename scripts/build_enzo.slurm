@@ -23,9 +23,15 @@ ORIGINS2_BUILD=/scratch/$USER/origins2/new_mode15/Enzo_Build
 JOBS=${SLURM_CPUS_PER_TASK:-8}
 cd "$LIVE"; mkdir -p build opt
 
+# drop any Python environment inherited from the submitting shell (sbatch passes it on): the
+# build scripts call python3, and a venv's python breaks once its modules are purged
+if [[ -n ${VIRTUAL_ENV:-} ]]; then PATH=$(tr ':' '\n' <<<"$PATH" | grep -vxF "$VIRTUAL_ENV/bin" | paste -sd:); fi
+unset VIRTUAL_ENV PYTHONPATH PYTHONHOME CONDA_PREFIX
 module purge
 module load gcc/14.2.0 openmpi/5.0.7 hdf5/1.14.6
 module list 2>&1
+echo "python3: $(command -v python3) $(python3 --version 2>&1)"
+python3 -c "print(1)" >/dev/null || { echo "python3 does not run"; exit 1; }
 H5=$(dirname "$(dirname "$(command -v h5pcc || command -v h5cc)")")
 echo "HDF5 at $H5"; ls "$H5"/lib/libhdf5.so* | head -2
 CWARN="-Wno-error=implicit-function-declaration -Wno-error=incompatible-pointer-types -Wno-error=int-conversion"
