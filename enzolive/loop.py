@@ -47,8 +47,8 @@ DEFAULTS = dict(round_Myr=2.0 ** -6, end_Myr=4.2, bridge_dt_Myr=2.0 ** -8, dt_so
                 epsilon_pc=0.0, r_out_pc=0.005, number_of_workers=1, channel_type="sockets",
                 gas_box=dict(centre_pc=None, half_pc=None, catalogue=None, cell_pc=0.25),
                 sampling={}, keep_every=8, stars="petar",
-                enzo_env="module purge; module load gcc/14.2.0 openmpi/5.0.7 hdf5/1.14.6; export OMP_NUM_THREADS=1",
-                enzo_command="srun -n 12 {exe} -r {restart}")
+                enzo_env="module purge; module load gcc/14.2.0 openmpi/5.0.7 hdf5/1.14.6; export OMP_NUM_THREADS=1 PMIX_MCA_gds=hash",
+                enzo_command="srun --mpi=pmix -n 12 {exe} -r {restart}")
 ROUND_COLUMNS = ["round", "t0_Myr", "t1_Myr", "enzo_s", "gas_s", "stars_s", "parents_new", "parent_mass_new",
                  "stars_new", "star_mass_new", "stars", "star_mass", "reservoirs", "reservoir_mass",
                  "parent_mass_total", "outside_domain", "gas_box_mass_t1", "enzo_drift_median_pc",

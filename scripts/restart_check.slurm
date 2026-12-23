@@ -40,11 +40,13 @@ if [[ -n ${VIRTUAL_ENV:-} ]]; then PATH=$(tr ':' '\n' <<<"$PATH" | grep -vxF "$V
 unset VIRTUAL_ENV PYTHONPATH PYTHONHOME CONDA_PREFIX
 module purge
 module load gcc/14.2.0 openmpi/5.0.7 hdf5/1.14.6
+# PMIx's shared-memory store fails to open its file on Rivanna (PMIX_ERR_FILE_OPEN_FAILURE, gds_shmem2)
+export PMIX_MCA_gds=hash
 cd "$OUT/$V"
 sha256sum "$LIVE/bin/enzo.exe" > enzo.exe.sha256
 START=$(date +%s)
 set +e
-srun -n 12 "$LIVE/bin/enzo.exe" -r "$RESTART" > output.txt 2> errors.txt
+srun --mpi=pmix -n 12 "$LIVE/bin/enzo.exe" -r "$RESTART" > output.txt 2> errors.txt
 STATUS=$?
 set -e
 echo "enzo exit $STATUS after $(( ($(date +%s) - START) / 60 )) min"
