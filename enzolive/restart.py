@@ -272,3 +272,19 @@ def write_output(src, dst_dir, particles):
         params.append(line.replace(old_tag, new_tag))
     (new_dir / src.path.name).write_text("\n".join(params) + "\n")
     return Output(new_dir / src.path.name)
+
+
+def gas_at(out, pos_pc):
+    """Density (g/cm^3) and velocity (km/s) of the finest cell holding each position (pc)."""
+    pos = np.atleast_2d(np.asarray(pos_pc, float)) * PC / out.length
+    host = out.host_grid(pos)
+    rho, vel = np.zeros(len(pos)), np.zeros((len(pos), 3))
+    for n, (p, i) in enumerate(zip(pos, host)):
+        g = out.grids[i]
+        ijk = np.minimum(((p - g.left) / g.dx).astype(int), g.cells - 1)
+        with h5py.File(out.file_of(g), "r") as f:
+            d = f[f"Grid{g.id:08d}"]
+            idx = (ijk[2], ijk[1], ijk[0])          # stored (z, y, x)
+            rho[n] = d["Density"][idx] * out.density
+            vel[n] = [d[f"{a}-velocity"][idx] * out.velocity / KMS for a in "xyz"]
+    return rho, vel

@@ -27,9 +27,14 @@ A second route, Torch (FLASH + AMUSE + PeTar), follows later.
   options, Grackle 3.3.0 built from source, gcc 14.2 / OpenMPI 5.0.7 / HDF5 1.14.6) into
   `bin/enzo.exe`, and lists any option that differs from origins2's `Enzo_Build`.
 
+- `enzolive/check.py` and `scripts/restart_check.slurm`: the step 2 restart checks (prepare the
+  plain / rewritten / star restarts of DD0036; compare gas and particle statistics and test two
+  outputs for bit-identity).
+
 ## Stage A steps
 
 1. Build (`scripts/build_enzo.slurm`). Gate: `BUILD OK`, only machine lines differ from origins2.
+   **Done 2026-12-23**: `~/coupling/enzoPeTarLive/bin/enzo.exe`, fbc6550, every option as origins2.
 2. Restart checks, 12 ranks like origins2, DD0036 -> DD0037's time (0.087 Myr):
    a. plain restart of DD0036; compare with the original DD0037 (density PDF, mass above the
       star-formation threshold, velocity and B statistics, number/time/place of the first parents);

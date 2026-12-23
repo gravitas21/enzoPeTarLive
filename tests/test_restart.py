@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 REAL = ROOT / "data" / "mode15"
 
 PARAMS = """InitialTime         = 0.05
+StopTime            = 0.096
 LengthUnits  = 3.95e+20
 DensityUnits    = 3.8911e-24
 TimeUnits    = 1.714e+15
