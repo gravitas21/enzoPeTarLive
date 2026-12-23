@@ -20,7 +20,10 @@ A second route, Torch (FLASH + AMUSE + PeTar), follows later.
 1. ~~The origins2 Enzo source~~: https://github.com/gravitas21/enzo-dev, branch
    `klu_cloud_new` at `fbc6550` (built on Rivanna in `~/mcsim-enzo/enzo-dev`, 16 Oct). A reading
    copy goes in `enzo/` here (`git clone --branch klu_cloud_new https://github.com/gravitas21/enzo-dev.git enzo`;
-   ignored by git). Still to confirm: the version stamp in an origins2 output, and the build settings.
+   ignored by git). Outputs carry no git stamp (only `VersionNumber = 2.6`), so the restart test
+   below is what confirms it. Build settings on Rivanna (`Make.config.machine` / `override`):
+   `CONFIG_MACHINE = virginia` (`Make.mach.virginia` is in the branch), `PARAMETER_MAX_BARYONS = 145`,
+   `CONFIG_GRACKLE = yes`, `CONFIG_NAUNET = no`, `CONFIG_OPT = high`, `CONFIG_FFTW = no`.
 2. The Enzo output just before the first births, copied here, to develop the restart particle
    reader/writer.
 3. A rebuild of that Enzo on Rivanna that can restart from edited outputs.
