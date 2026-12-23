@@ -60,8 +60,14 @@ Stage 2 jobs reload on every resubmission.
   committed as `fbc6550`. Stage A changes no Enzo code, so it runs this executable as is: no rebuild.
 - Recorded compiler: GCC 12.3.0 + OpenMPI 4.1.5 (`/apps/ebinst`), `-O2 -march=native`;
   `TRANSFER`/photon on; 64-bit floats, integers and particle ids; 145 baryon fields.
-- At run time it needs glibc >= 2.34 (the login node is older) and `libsz`, `libgrackle-3.3.0`,
-  which no default path provides: the modules used for origins2 are still to be pinned down.
+- It cannot run on Rivanna: `standard` compute nodes also have glibc 2.28 (it needs 2.33/2.34,
+  GLIBCXX_3.4.29, GFORTRAN_10), and no module can replace the system C library. Its libraries
+  (GCC 12.3 + OpenMPI 4.1.5 + HDF5 1.14 `.so.310`, EasyBuild under `/apps/ebinst`) look like an
+  EasyBuild foss-2023a stack on a RHEL 9-type machine named `origins2`, run with 12 ranks.
+  `~/slurm.enzo` (gcc 11.4, OpenMPI 4.1.4, HDF5 1.12.2, 250 ranks) is from older runs.
+- Consequence: either run Stage A on the origins2 machine, or rebuild fbc6550 on Rivanna
+  (gcc/14.2.0, openmpi/5.0.7, hdf5/1.14.6, grackle 3.3.1-dev) and use a no-coupling control run
+  from the same build as the reference, so that build differences cancel.
 - The mode 15 run ended at code time 0.07736 (4.20 Myr), cycle 8824, with "Successful run",
   well before StopTime 0.096 and StopCycle 100000; the top-grid step had fallen to 2.1e-6
   (115 yr). Any Stage A continuation past 4.2 Myr inherits that cost.
