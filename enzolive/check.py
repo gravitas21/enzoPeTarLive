@@ -40,9 +40,13 @@ def param_file(run_dir, dd):
     return files[0]
 
 
-def set_param(path, key, value):
+def set_param(path, key, value, add=False):
+    """Set key = value in an Enzo parameter file; with add, append the key if it is missing."""
     text = Path(path).read_text().splitlines()
     hits = [i for i, l in enumerate(text) if re.match(rf"^{key}\s*=", l)]
+    if add and not hits:
+        text.append("")
+        hits = [len(text) - 1]
     if len(hits) != 1:
         raise KeyError(f"{key} appears {len(hits)} times in {path}")
     if isinstance(value, (np.floating, float)):

@@ -46,7 +46,7 @@ RESERVOIR_ID0 = 2 * 10**12
 DEFAULTS = dict(round_Myr=2.0 ** -6, end_Myr=4.2, bridge_dt_Myr=2.0 ** -8, dt_soft_Myr=2.0 ** -14,
                 epsilon_pc=0.0, r_out_pc=0.005, number_of_workers=1, channel_type="sockets",
                 gas_box=dict(centre_pc=None, half_pc=None, catalogue=None, cell_pc=0.25),
-                sampling={}, keep_every=8, stars="petar",
+                sampling={}, keep_every=8, stars="petar", sf_seed=None,
                 enzo_env="module purge; module load gcc/14.2.0 openmpi/5.0.7 hdf5/1.14.6; export OMP_NUM_THREADS=1 PMIX_MCA_gds=hash",
                 enzo_command="srun --mpi=pmix -n 12 {exe} -r {restart}")
 ROUND_COLUMNS = ["round", "t0_Myr", "t1_Myr", "enzo_s", "gas_s", "stars_s", "parents_new", "parent_mass_new",
@@ -122,6 +122,10 @@ class Loop:
         o = Output(restart)
         if len(o.read_particles()["id"]):
             raise ValueError("the start output already has particles; start before the first birth")
+        if c["sf_seed"] is not None:
+            # the patched Enzo (patches/enzo-sf-seed.patch) draws mode 15's random numbers from this
+            # seed; it writes the parameter into every output, so later restarts keep it
+            set_param(restart, "StarMakerRandomSeed", int(c["sf_seed"]), add=True)
         (self.out / "config.json").write_text(json.dumps(self.config, indent=2) + "\n")
         (self.out / "stars").mkdir()
         self.state = dict(round=0, step=0, time=o.time_myr, t_start=o.time_myr,
@@ -226,6 +230,14 @@ class Loop:
         o1 = Output(out1)
         if abs(o1.time_myr - t1) > 1e-6 * max(1., t1):
             raise RuntimeError(f"Enzo's last output is at {o1.time_myr} Myr, not {t1}")
+        if self.config["sf_seed"] is not None:
+            try:
+                seed = int(o1.param("StarMakerRandomSeed"))
+            except KeyError:
+                seed = None
+            if seed != int(self.config["sf_seed"]):
+                raise RuntimeError(f"Enzo's output has StarMakerRandomSeed {seed}, not {self.config['sf_seed']}: "
+                                   "is enzo_exe the patched build (bin/enzo_seed.exe)?")
 
         parents = births.new_parents(self.run_dir, st["log_sizes"], self.units, st["next_parent"])
         p1 = o1.read_particles()

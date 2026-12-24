@@ -1,5 +1,6 @@
 import json
 import shutil
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -139,6 +140,27 @@ def test_pruning_keeps_every_other_round(tmp_path):
     assert sorted(d.name for d in (loop.out / "gas").iterdir()) == ["round_0000", "round_0002", "round_0004"]
     # star states at the start of kept rounds (0 has none: no stars yet) and the latest
     assert sorted(f.name for f in (loop.out / "stars").iterdir()) == ["round_0002.npz", "round_0004.npz", "round_0005.npz"]
+
+
+def test_seed_written_and_checked(tmp_path):
+    """sf_seed goes into the start restart (and so into every output); an Enzo that drops it
+    (the unpatched build) stops the loop."""
+    run, t0 = enzo_run(tmp_path)
+    loop = Loop(config(run, sf_seed=7), tmp_path / "out", enzo=FakeEnzo(schedule(t0)),
+                stars_factory=BallisticStars, log=lambda *_: None)
+    loop.run(max_rounds=2)
+    assert Output(loop.out / loop.state["restart"]).param("StarMakerRandomSeed") == "7"
+
+    class Unpatched(FakeEnzo):
+        def run(self, run_dir, restart, k):
+            new = super().run(run_dir, restart, k)
+            pf = Path(new)
+            pf.write_text("".join(l for l in pf.read_text().splitlines(True) if not l.startswith("StarMakerRandomSeed")))
+            return new
+    bad = Loop(config(run, sf_seed=7), tmp_path / "bad", enzo=Unpatched(schedule(t0)),
+               stars_factory=BallisticStars, log=lambda *_: None)
+    with pytest.raises(RuntimeError, match="StarMakerRandomSeed"):
+        bad.run(max_rounds=1)
 
 
 def test_start_output_must_be_empty(tmp_path):

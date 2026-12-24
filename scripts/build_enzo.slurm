@@ -12,15 +12,25 @@
 # rebuild with the same source and options; a no-coupling control run from the same build is the
 # reference for the coupled runs.
 #
-#   cd ~/coupling/enzoPeTarLive && sbatch scripts/build_enzo.slurm
+#   cd ~/coupling/enzoPeTarLive && sbatch scripts/build_enzo.slurm                    # bin/enzo.exe
+#   cd ~/coupling/enzoPeTarLive && sbatch --export=ALL,VARIANT=seed scripts/build_enzo.slurm  # bin/enzo_seed.exe
 #
-# Everything goes under ~/coupling/enzoPeTarLive/{build,opt} (git-ignored); nothing else is touched.
+# VARIANT=seed builds the same source plus patches/enzo-sf-seed.patch (mode 15's random draws from
+# StarMakerRandomSeed instead of the clock; 0 keeps the clock) in its own tree, build/enzo-dev-seed.
+# Everything goes under ~/coupling/enzoPeTarLive/{build,opt,bin} (git-ignored); nothing else is touched.
 set -euo pipefail
 LIVE=${LIVE:-$HOME/coupling/enzoPeTarLive}
 ENZO_COMMIT=fbc65507a910dc9f401a59797a674b553d632804
 GRACKLE_TAG=grackle-3.3.0
 ORIGINS2_BUILD=/scratch/$USER/origins2/new_mode15/Enzo_Build
 JOBS=${SLURM_CPUS_PER_TASK:-8}
+VARIANT=${VARIANT:-plain}
+case $VARIANT in
+  plain) TREE=build/enzo-dev;      EXE=enzo.exe;      BUILDINFO=Enzo_Build ;;
+  seed)  TREE=build/enzo-dev-seed; EXE=enzo_seed.exe; BUILDINFO=Enzo_Build_seed ;;
+  *) echo "VARIANT must be plain or seed"; exit 1 ;;
+esac
+echo "variant $VARIANT -> bin/$EXE"
 cd "$LIVE"; mkdir -p build opt
 
 # drop any Python environment inherited from the submitting shell (sbatch passes it on): the
@@ -61,13 +71,22 @@ fi
 ls -la "$GR"/lib/libgrackle*
 
 # --- Enzo ---------------------------------------------------------------------------------------
-if [[ ! -d build/enzo-dev ]]; then
-  git clone -q --branch klu_cloud_new https://github.com/gravitas21/enzo-dev.git build/enzo-dev
+if [[ ! -d $TREE ]]; then
+  git clone -q --branch klu_cloud_new https://github.com/gravitas21/enzo-dev.git $TREE
 fi
-cd build/enzo-dev
+cd $TREE
 git fetch -q origin klu_cloud_new
-git checkout -q $ENZO_COMMIT
-[[ -z $(git status --porcelain --untracked-files=no) ]] || { echo "source tree is not clean"; git status -s; exit 1; }
+if [[ $VARIANT == seed ]]; then
+  # this tree is only ever built patched: reset it to the commit, then apply the patch
+  git checkout -q -f $ENZO_COMMIT
+  rm -f src/enzo/sf_uniform.F
+  git apply --index "$LIVE/patches/enzo-sf-seed.patch"
+  git diff --cached --stat
+  python3 -c "import sys; sys.path.insert(0, '$LIVE'); from enzolive import sfseed; sfseed.check('src/enzo')"
+else
+  git checkout -q $ENZO_COMMIT
+  [[ -z $(git status --porcelain --untracked-files=no) ]] || { echo "source tree is not clean"; git status -s; exit 1; }
+fi
 ./configure
 cd src/enzo
 sed -e "s#^MACH_TEXT .*#MACH_TEXT  = Rivanna, enzoPeTarLive rebuild of origins2#" \
@@ -91,14 +110,19 @@ make max-subgrids-100000 max-baryons-145 max-tasks-per-node-8 memory-pool-100000
 make clean >/dev/null
 make -j"$JOBS" 2>&1 | tail -20
 ls -la enzo.exe
-mkdir -p "$LIVE/bin" && cp enzo.exe "$LIVE/bin/enzo.exe"
+mkdir -p "$LIVE/bin" && cp enzo.exe "$LIVE/bin/$EXE"
 
 # --- record and compare with origins2 ------------------------------------------------------------
-{ make show-version; make show-config; make show-flags; } > "$LIVE/bin/Enzo_Build" 2>&1
-sha256sum "$LIVE/bin/enzo.exe" | tee "$LIVE/bin/enzo.exe.sha256"
+{ make show-version; make show-config; make show-flags; } > "$LIVE/bin/$BUILDINFO" 2>&1
+sha256sum "$LIVE/bin/$EXE" | tee "$LIVE/bin/$EXE.sha256"
+if [[ $VARIANT == seed ]]; then
+  git -C "$LIVE/$TREE" diff --cached > "$LIVE/bin/enzo_seed.patch"
+  grep -qa "StarMakerRandomSeed" "$LIVE/bin/$EXE" || { echo "StarMakerRandomSeed not in $EXE"; exit 1; }
+  echo "StarMakerRandomSeed is in $EXE"
+fi
 echo "== options that differ from origins2 (only MACHINE lines expected)"
 opts() { grep -E "^\s+(CONFIG|PARAMETER|MACHINE)" "$1" | sed 's/ *$//'; }
-diff <(opts "$ORIGINS2_BUILD") <(opts "$LIVE/bin/Enzo_Build") || true
+diff <(opts "$ORIGINS2_BUILD") <(opts "$LIVE/bin/$BUILDINFO") || true
 echo "== libraries"
-ldd "$LIVE/bin/enzo.exe" | grep -E "hdf5|grackle|mpi|fftw|not found" || true
+ldd "$LIVE/bin/$EXE" | grep -E "hdf5|grackle|mpi|fftw|not found" || true
 echo "BUILD OK"

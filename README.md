@@ -34,6 +34,7 @@ A second route, Torch (FLASH + AMUSE + PeTar), follows later.
   Enzo's cells, no yt), `stars.py` (PeTar through `enzopetar.driver.Replay`, or a ballistic
   stand-in for tests). Tests run the loop end to end with a stand-in Enzo (`tests/fake_enzo.py`);
   `tests/test_stars.py` (PeTar) runs only where AMUSE is installed. Config: `configs/loop_mode15.json`.
+- `patches/enzo-sf-seed.patch`, `enzolive/sfseed.py`: seeded mode 15 draws (step 2b).
 - `enzolive/check.py` and `scripts/restart_check.slurm`: the step 2 restart checks (prepare the
   plain / rewritten / star restarts of DD0036; compare gas and particle statistics and test two
   outputs for bit-identity).
@@ -58,8 +59,25 @@ A second route, Torch (FLASH + AMUSE + PeTar), follows later.
      So the writer is exact, and "same restart files" is the test, not "same run".
    - (c) the 100 Msun test star kept, moved (~1.2 km/s); 2 parents formed by chance, which hides any
      extra gas it pulled in (833 Msun within 1 pc against 832 in origins2).
-3. Control run: plain restart of DD0036 to 4.2 Myr (Enzo moves its own parents). This, not
-   origins2, is the reference; (2a) says how far the rebuild alone drifts from origins2.
+   - Cost: 0.087 Myr took 8.5 h on 12 ranks at dt ~ 450 yr, so a 0.0156 Myr round is ~1.5 h and
+     3.13 -> 4.2 Myr is >~ 100 h of Enzo, more as dt falls (origins2 ended at ~115 yr).
+2b. Seeded star formation (**decided 2026-12-24**, only in enzoPeTarLive's build, never origins2):
+   `patches/enzo-sf-seed.patch` adds `StarMakerRandomSeed` (default 0 = the clock, as origins2).
+   With a seed s != 0, mode 15's draw for a cell is `sf_uniform(s, level, global cell index, time)`,
+   a hash (`sf_uniform.F`; Python reference and checks in `enzolive/sfseed.py`). Star formation stays
+   stochastic with the same rule and probabilities; only the numbers are reproducible: the same cell
+   at the same time draws the same number in any run with the same seed, whatever the other cells,
+   ranks, grid layout or restarts. So coupled and control runs with one seed differ only where the
+   coupling changed the gas (or the time steps), and other seeds give independent realisations to
+   measure the scatter from chance alone. Built as `bin/enzo_seed.exe`
+   (`sbatch --export=ALL,VARIANT=seed scripts/build_enzo.slurm`, which first checks the Fortran
+   against the Python reference); `bin/enzo.exe` stays unpatched. Check: `SEEDCHECK=1` restart
+   checks, seed 1 twice (same parents) and seed 2 (different).
+   The loop sets the seed with `sf_seed` (mode 15 config: 1) and stops if an output lacks it.
+3. Control run: DD0036 to 4.2 Myr with `enzo_seed.exe`, the same seed, and Enzo stopping at the
+   same round boundaries as the coupled run (draws depend on the time, and Enzo shortens steps to
+   hit StopTime), but Enzo's own parents left in Enzo. This, not origins2, is the reference; (2a)
+   says how far the rebuild alone drifts from origins2. More seeds for the scatter.
 4. The round driver (`enzolive/loop.py`), one round = dt:
    a. run Enzo from the last output to t + dt (StopTime edited in a copy of the parameter file);
    b. new parents from the birth logs (rows with creation_time in the round), removed from the output;

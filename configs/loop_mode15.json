@@ -1,7 +1,8 @@
 {
   "enzo_run": "/scratch/$USER/origins2/new_mode15",
   "start_dd": 36,
-  "enzo_exe": "$HOME/coupling/enzoPeTarLive/bin/enzo.exe",
+  "enzo_exe": "$HOME/coupling/enzoPeTarLive/bin/enzo_seed.exe",
+  "sf_seed": 1,
   "end_Myr": 4.2,
   "round_Myr": 0.015625,
   "bridge_dt_Myr": 0.00390625,
