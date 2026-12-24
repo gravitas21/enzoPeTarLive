@@ -48,6 +48,16 @@ A second route, Torch (FLASH + AMUSE + PeTar), follows later.
    b. the same from `write_output(DD0036, ...)` with no change: must equal (a) exactly, which proves
       Enzo accepts rewritten outputs;
    c. the same from DD0036 with a test star written in: Enzo must keep it, move it and pull gas to it.
+   **Done 2026-12-24** (job 24932542, ~8.5 h each, 166 cycles, 5159 -> 5324):
+   - (a) gas as origins2 to 1e-4..1e-3 (total mass, sigma3d, B), but no parent formed where origins2
+     formed 2: its extra dense gas (924 vs 904 Msun above 1e-19) is exactly their 20 Msun. Mode 15
+     forms stars at random (below).
+   - (b) the restart files equal (a)'s except the boundary file's folder name; the time steps agree
+     to every printed digit, and the run differs from (a) only at round-off (1e-15 in Time from
+     cycle 5164, ~1e-6 in the gas at the end): Enzo with MPI is not bit-reproducible run to run.
+     So the writer is exact, and "same restart files" is the test, not "same run".
+   - (c) the 100 Msun test star kept, moved (~1.2 km/s); 2 parents formed by chance, which hides any
+     extra gas it pulled in (833 Msun within 1 pc against 832 in origins2).
 3. Control run: plain restart of DD0036 to 4.2 Myr (Enzo moves its own parents). This, not
    origins2, is the reference; (2a) says how far the rebuild alone drifts from origins2.
 4. The round driver (`enzolive/loop.py`), one round = dt:
@@ -96,6 +106,12 @@ Stage 2 jobs reload on every resubmission.
   mass at once, and gets exactly the cell's gas velocity (lines 262-276). Feedback is off in
   origins2 (`StarParticleFeedback = 0`), and nothing accretes onto a parent afterwards. Parents
   are ordinary star particles (`PARTICLE_TYPE_STAR`) that Enzo's own particle-mesh gravity moves.
+- Mode 15 is stochastic: `star_maker12.F` defines `STOCHASTIC_STAR_FORMATION` itself (line 136) and
+  each rank seeds Fortran's `random_number` from `system_clock` on its first call. A cell that
+  passes the B, T and density tests but would make less than `StarMakerMinimumMass` (10 Msun) in
+  one step makes a 10 Msun parent with probability (that mass)/10 Msun ("I have beaten the
+  probability" in stdout). Every run and every restart draws differently, so which cells form
+  parents is not reproducible.
 - `Grid_SetNewParticleIndex.C` appends each new parent to `star_births_rank_NNNNNN.csv` (code
   units), and `enzo.C` rewrites `star_births_units.md` on every start or restart. The logs
   append across restarts, so each stage A round can read the parents born during it.
