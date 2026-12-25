@@ -61,6 +61,13 @@ A second route, Torch (FLASH + AMUSE + PeTar), follows later.
      extra gas it pulled in (833 Msun within 1 pc against 832 in origins2).
    - Cost: 0.087 Myr took 8.5 h on 12 ranks at dt ~ 450 yr, so a 0.0156 Myr round is ~1.5 h and
      3.13 -> 4.2 Myr is >~ 100 h of Enzo, more as dt falls (origins2 ended at ~115 yr).
+   - Loop trial 1 (2026-12-24, 3 rounds): round 0 fine (Enzo 6629 s for 0.0156 Myr, gas grid 188 s,
+     no parents yet); round 1 wrote its output over round 0's. Enzo names the final output at
+     StopTime `DataDumpNumber` without incrementing it (`EvolveHierarchy.C:759`; regular dumps do,
+     `CheckForOutput.C`), so a restart of that output writes the same DDnnnn again, and the files
+     RW0001 hard-linked from it were overwritten under its hierarchy. Fixed (c.f. commit after
+     c731a95): each round sets DataDumpNumber past every DDnnnn in the run folder and checks Enzo
+     wrote exactly that one; the test stand-in now numbers outputs like Enzo.
 2b. Seeded star formation (**decided 2026-12-24**, only in enzoPeTarLive's build, never origins2):
    `patches/enzo-sf-seed.patch` adds `StarMakerRandomSeed` (default 0 = the clock, as origins2).
    With a seed s != 0, mode 15's draw for a cell is `sf_uniform(s, level, global cell index,

@@ -53,5 +53,5 @@ class FakeEnzo:
         num = int(o.param("DataDumpNumber"))
         new = write_output(o, Path(run_dir) / f"DD{num:04d}", p)
         set_param(new.path, "InitialTime", repr(t1 * MYR / o.time_unit))
-        set_param(new.path, "DataDumpNumber", num + 1)
+        set_param(new.path, "DataDumpNumber", num)   # as Enzo's final output: not incremented
         return new.path

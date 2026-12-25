@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import re
 import os
 import shutil
 import subprocess
@@ -219,6 +220,14 @@ class Loop:
                 shutil.rmtree(p.parent)
         set_param(restart, "StopTime", repr(t1 * 3.15576e13 / o0.time_unit))
         set_param(restart, "dtDataDump", "1000.0")   # only the final output at StopTime
+        # Enzo names its final output DataDumpNumber without incrementing it (EvolveHierarchy.C), so
+        # an output restarted as is would be written over its own source, and over the restart's
+        # data files hard-linked to it: number past every output in the run folder.
+        dump = 1 + max([int(m.group(1)) for d in self.run_dir.iterdir()
+                        if (m := re.fullmatch(r"DD(\d{4})", d.name))] + [int(o0.param("DataDumpNumber")) - 1])
+        if (self.run_dir / f"DD{dump:04d}").exists():
+            raise RuntimeError(f"DD{dump:04d} already exists")
+        set_param(restart, "DataDumpNumber", dump)
 
         tic = wallclock.time()
         self.enzo.run(self.run_dir, restart, k)
@@ -227,6 +236,8 @@ class Loop:
         if not later:
             raise RuntimeError(f"Enzo wrote no output after t = {t0} Myr")
         out1 = max(later, key=lambda p: Output(p).time_myr)
+        if out1.parent.name != f"DD{dump:04d}":
+            raise RuntimeError(f"Enzo's last output is {out1.parent.name}, expected DD{dump:04d}")
         o1 = Output(out1)
         if abs(o1.time_myr - t1) > 1e-6 * max(1., t1):
             raise RuntimeError(f"Enzo's last output is at {o1.time_myr} Myr, not {t1}")
