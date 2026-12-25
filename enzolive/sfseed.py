@@ -1,9 +1,11 @@
 """Reference for the patched Enzo's mode 15 draws (patches/enzo-sf-seed.patch, sf_uniform.F).
 
 With StarMakerRandomSeed = s != 0, a cell that would form less than StarMakerMinimumMass in one step
-forms a parent if  uniform(s, level, ix, iy, iz, t) <= (its expected mass) / StarMakerMinimumMass,
-where (ix, iy, iz) is the cell's global index on its level and t the code time. The same cell at
-the same time draws the same number in every run with the same seed.
+forms a parent if  uniform(s, level, ix, iy, iz, step) <= (its expected mass) / StarMakerMinimumMass,
+where (ix, iy, iz) is the cell's global index on its level and step the level's LevelCycleCount
+(saved in every output). The same cell at the same step draws the same number in every run with
+the same seed. Not the time: it drifts at round-off between runs (first version, 2026-12-24, keyed
+on the time's bits, and two seed-1 runs formed different parents).
 
     python3 -m enzolive.sfseed check ENZO_SRC   # compile sf_uniform.F there with gfortran, compare
 
@@ -11,7 +13,6 @@ Pure Python (no NumPy), so it runs with the system python3 in the build job.
 """
 import os
 import random
-import struct
 import subprocess
 import sys
 import tempfile
@@ -30,9 +31,8 @@ def fmix32(h):
     return h
 
 
-def uniform(seed, level, ix, iy, iz, t):
-    tbits = struct.unpack("<q", struct.pack("<d", float(t)))[0]
-    words = (seed, level, ix, iy, iz, tbits & M32, (tbits >> 32) & M32)
+def uniform(seed, level, ix, iy, iz, step):
+    words = (seed, level, ix, iy, iz, step & M32, (step >> 32) & M32)
     h = 2166136261
     for k, w in enumerate(words, start=1):
         h = fmix32(h ^ fmix32(((w & M32) + k * GOLDEN) & M32))
@@ -41,23 +41,23 @@ def uniform(seed, level, ix, iy, iz, t):
 
 def cases(n=2000, rng_seed=12345):
     r = random.Random(rng_seed)
-    out = [(1, 3, 0, 0, 0, 0.0), (1, 3, 1023, 1023, 1023, 0.05760), (-5, 0, -1, -2, 7, -1.5e-3)]
+    out = [(1, 3, 0, 0, 0, 0), (1, 3, 1023, 1023, 1023, 33103), (-5, 0, -1, -2, 7, 2**40 + 3)]
     for _ in range(n):
         out.append((r.randrange(-2**31, 2**31), r.randrange(0, 8), r.randrange(-8, 1100), r.randrange(-8, 1100),
-                    r.randrange(-8, 1100), r.uniform(0.0, 0.1)))
+                    r.randrange(-8, 1100), r.randrange(0, 10**6)))
     return out
 
 
 DRIVER = """      program sfcheck
       implicit none
-      real*8 sf_uniform, t, u
+      real*8 sf_uniform, u
       external sf_uniform
-      integer*8 s, l, ix, iy, iz
+      integer*8 s, l, ix, iy, iz, n
       integer ios
       do
-         read(*, *, iostat=ios) s, l, ix, iy, iz, t
+         read(*, *, iostat=ios) s, l, ix, iy, iz, n
          if (ios .ne. 0) exit
-         u = sf_uniform(s, l, ix, iy, iz, t)
+         u = sf_uniform(s, l, ix, iy, iz, n)
          write(*, '(ES26.17E3)') u
       enddo
       end
@@ -76,7 +76,7 @@ def check(src):
                         "-DCONFIG_PFLOAT_8", "-DCONFIG_BFLOAT_8", "-DLARGE_INTS", "-I" + src,
                         drv, os.path.join(src, "sf_uniform.F"), "-o", exe], check=True)
         cs = cases()
-        text = "\n".join("%d %d %d %d %d %s" % (s, l, x, y, z, repr(t)) for s, l, x, y, z, t in cs) + "\n"
+        text = "\n".join("%d %d %d %d %d %d" % c for c in cs) + "\n"
         got = subprocess.run([exe], input=text, stdout=subprocess.PIPE, universal_newlines=True,
                              check=True).stdout.split()
     if len(got) != len(cs):

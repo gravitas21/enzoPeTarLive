@@ -63,11 +63,16 @@ A second route, Torch (FLASH + AMUSE + PeTar), follows later.
      3.13 -> 4.2 Myr is >~ 100 h of Enzo, more as dt falls (origins2 ended at ~115 yr).
 2b. Seeded star formation (**decided 2026-12-24**, only in enzoPeTarLive's build, never origins2):
    `patches/enzo-sf-seed.patch` adds `StarMakerRandomSeed` (default 0 = the clock, as origins2).
-   With a seed s != 0, mode 15's draw for a cell is `sf_uniform(s, level, global cell index, time)`,
-   a hash (`sf_uniform.F`; Python reference and checks in `enzolive/sfseed.py`). Star formation stays
-   stochastic with the same rule and probabilities; only the numbers are reproducible: the same cell
-   at the same time draws the same number in any run with the same seed, whatever the other cells,
-   ranks, grid layout or restarts. So coupled and control runs with one seed differ only where the
+   With a seed s != 0, mode 15's draw for a cell is `sf_uniform(s, level, global cell index,
+   LevelCycleCount[level])`, a hash (`sf_uniform.F`; Python reference and checks in
+   `enzolive/sfseed.py`). Star formation stays stochastic with the same rule and probabilities; only
+   the numbers are reproducible: the same cell at the same step draws the same number in any run with
+   the same seed, whatever the other cells, ranks, grid layout or restarts (Enzo saves and restores
+   LevelCycleCount in every output; DD0036 has 5159/13583/27535/33103 for levels 0-3).
+   First version (2026-12-24) hashed the time's bits instead: two seed-1 runs then formed their
+   parent in different cells at different times (0.058722 vs 0.058467), because Enzo's time drifts
+   at round-off between runs (1e-15 within 5 cycles, 1e-10 by DD0037). Both found the same two
+   candidate cells as seed 2, so the gas itself agreed; only the draws did not pair. So coupled and control runs with one seed differ only where the
    coupling changed the gas (or the time steps), and other seeds give independent realisations to
    measure the scatter from chance alone. Built as `bin/enzo_seed.exe`
    (`sbatch --export=ALL,VARIANT=seed scripts/build_enzo.slurm`, which first checks the Fortran

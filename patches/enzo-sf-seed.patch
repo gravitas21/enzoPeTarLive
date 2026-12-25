@@ -1,5 +1,5 @@
 diff --git a/src/enzo/Grid_StarParticleHandler.C b/src/enzo/Grid_StarParticleHandler.C
-index 5c1c0f2..7f5e57c 100644
+index 5c1c0f2..0baf201 100644
 --- a/src/enzo/Grid_StarParticleHandler.C
 +++ b/src/enzo/Grid_StarParticleHandler.C
 @@ -132,7 +132,8 @@ extern "C" void FORTRAN_NAME(star_maker12)(int *nx, int *ny, int *nz,
@@ -8,16 +8,17 @@ index 5c1c0f2..7f5e57c 100644
  		int *np, FLOAT *xp, FLOAT *yp, FLOAT *zp, float *up, float *vp, float *wp,
 -		float *mp, float *tdp, float *tcp, float *metalf, float *Bx, float *By, float *Bz);
 +		float *mp, float *tdp, float *tcp, float *metalf, float *Bx, float *By, float *Bz,
-+		int *sfseed);
++		int *sfseed, int *sfstep);
  //
  // magneto-Jeans SF
  extern "C" void FORTRAN_NAME(star_maker13)(int *nx, int *ny, int *nz,
-@@ -943,7 +944,7 @@ int grid::StarParticleHandler(HierarchyEntry* SubgridPointer, int level,
+@@ -943,7 +944,8 @@ int grid::StarParticleHandler(HierarchyEntry* SubgridPointer, int level,
          &NumberOfNewParticles, tg->ParticlePosition[0], tg->ParticlePosition[1],
          tg->ParticlePosition[2], tg->ParticleVelocity[0], tg->ParticleVelocity[1],
          tg->ParticleVelocity[2], tg->ParticleMass, tg->ParticleAttribute[1], tg->ParticleAttribute[0],
 -        tg->ParticleAttribute[2], Bfieldx, Bfieldy, Bfieldz );
-+        tg->ParticleAttribute[2], Bfieldx, Bfieldy, Bfieldz, &StarMakerRandomSeed );
++        tg->ParticleAttribute[2], Bfieldx, Bfieldy, Bfieldz, &StarMakerRandomSeed,
++        &LevelCycleCount[level] );
      
         for (i = NumberOfNewParticlesSoFar; i < NumberOfNewParticles; i++)
  	   tg->ParticleType[i] = NormalStarType;
@@ -84,7 +85,7 @@ index 45a2930..f7d7e40 100644
    fprintf(fptr, "StarMassEjectionFraction              = %"GSYM"\n",
 diff --git a/src/enzo/sf_uniform.F b/src/enzo/sf_uniform.F
 new file mode 100644
-index 0000000..2754aa5
+index 0000000..40fec8a
 --- /dev/null
 +++ b/src/enzo/sf_uniform.F
 @@ -0,0 +1,69 @@
@@ -94,35 +95,35 @@ index 0000000..2754aa5
 +c  formation (enzoPeTarLive patch, not in origins2).
 +c
 +c  A counter-based draw: a hash of (seed, level, the cell's global index
-+c  on its level, the time), so a given cell at a given time draws the
-+c  same number in any run with the same seed, whatever the other cells,
-+c  the number of ranks, the grid layout or the restart pattern.
++c  on its level, the level's step count LevelCycleCount), so a given
++c  cell at a given step draws the same number in any run with the same
++c  seed, whatever the other cells, the number of ranks, the grid layout
++c  or the restarts (Enzo saves and restores LevelCycleCount). The step
++c  count, not the time: Enzo's time drifts at round-off between runs
++c  (MPI reduction order), and a hash of the time's bits would not pair.
 +c  Used by star_maker12 when StarMakerRandomSeed is not 0.
 +c
 +c  The hash chains murmur3's 32-bit finaliser over the words; all
 +c  arithmetic is kept below 2**63 so nothing overflows.
 +c=======================================================================
-+      function sf_uniform(seed, level, ix, iy, iz, t)
++      function sf_uniform(seed, level, ix, iy, iz, step)
 +      implicit none
 +#include "fortran_types.def"
 +      R_PREC sf_uniform
-+      INTG_PREC seed, level, ix, iy, iz
-+      P_PREC t
++      INTG_PREC seed, level, ix, iy, iz, step
 +      integer*8 sf_fmix32
 +      external sf_fmix32
-+      integer*8 m32, golden, h, tbits, w(7)
++      integer*8 m32, golden, h, s8, w(7)
 +      parameter (m32 = 4294967295_8, golden = 2654435769_8)
 +      integer k
-+      real*8 tt
-+      tt = t
-+      tbits = transfer(tt, tbits)
++      s8 = step
 +      w(1) = seed
 +      w(2) = level
 +      w(3) = ix
 +      w(4) = iy
 +      w(5) = iz
-+      w(6) = iand(tbits, m32)
-+      w(7) = iand(ishft(tbits, -32), m32)
++      w(6) = iand(s8, m32)
++      w(7) = iand(ishft(s8, -32), m32)
 +      h = 2166136261_8
 +      do k = 1, 7
 +         h = sf_fmix32(ieor(h,
@@ -158,7 +159,7 @@ index 0000000..2754aa5
 +      return
 +      end
 diff --git a/src/enzo/star_maker12.F b/src/enzo/star_maker12.F
-index 9cc6769..8e07e83 100644
+index 9cc6769..4f247b8 100644
 --- a/src/enzo/star_maker12.F
 +++ b/src/enzo/star_maker12.F
 @@ -16,7 +16,7 @@ c
@@ -166,22 +167,23 @@ index 9cc6769..8e07e83 100644
       &                      xp, yp, zp, up, vp, wp,
       &                      mp, tdp, tcp, metalf,
 -     &                      Bx, By, Bz)
-+     &                      Bx, By, Bz, sfseed)
++     &                      Bx, By, Bz, sfseed, sfstep)
  c
  c  CREATES STAR PARTICLES
  c
-@@ -98,6 +98,10 @@ c      R_PREC    gravcenter(3)
+@@ -98,6 +98,11 @@ c      R_PREC    gravcenter(3)
        R_PREC    mp(nmax), tdp(nmax), tcp(nmax), metalf(nmax)
        R_PREC    odthresh, masseff, smthresh, mintdyn
        R_PREC    Bx(nx,ny,nz), By(nx,ny,nz), Bz(nx,ny,nz)
-+c     enzoPeTarLive: StarMakerRandomSeed; 0 = clock-seeded random_number as before
-+      INTG_PREC sfseed
++c     enzoPeTarLive: StarMakerRandomSeed; 0 = clock-seeded random_number as before;
++c     sfstep = LevelCycleCount(level), the step the draws are keyed on
++      INTG_PREC sfseed, sfstep
 +      R_PREC    sf_uniform
 +      external  sf_uniform
  
  c
  c      R_PREC   sformsum
-@@ -137,6 +141,11 @@ c
+@@ -137,6 +142,11 @@ c
  c
  #ifdef STOCHASTIC_STAR_FORMATION
  
@@ -193,7 +195,7 @@ index 9cc6769..8e07e83 100644
        if (firstcall) then
  
           ! Get the size of the seed
-@@ -233,7 +242,14 @@ c        and then create it with massthresh, unless not enough gas in cell.
+@@ -233,7 +243,14 @@ c        and then create it with massthresh, unless not enough gas in cell.
  c                  write(6,*) 'star_maker5: stochastic sf'
  c                  set gas in cell thresh to 0.5
                    if (smthresh/bmass .gt. 0.5) goto 10
@@ -202,7 +204,7 @@ index 9cc6769..8e07e83 100644
 +                     random = sf_uniform(sfseed, level,
 +     &                  nint(xstart/dx, IKIND) + i - 1,
 +     &                  nint(ystart/dx, IKIND) + j - 1,
-+     &                  nint(zstart/dx, IKIND) + k - 1, t)
++     &                  nint(zstart/dx, IKIND) + k - 1, sfstep)
 +                  else
 +                     call random_number(random)
 +                  endif

@@ -17,19 +17,20 @@ def test_uniform_is_uniform_and_reproducible():
     assert 0 < u.min() and u.max() < 1
     h, _ = np.histogram(u, 20, (0, 1))
     assert ((h - len(u) / 20) ** 2 / (len(u) / 20)).sum() / 19 < 2.0
-    assert sfseed.uniform(1, 3, 5, 6, 7, 0.0576) == sfseed.uniform(1, 3, 5, 6, 7, 0.0576)
+    assert sfseed.uniform(1, 3, 5, 6, 7, 33103) == sfseed.uniform(1, 3, 5, 6, 7, 33103)
     # every input matters
-    base = (1, 3, 5, 6, 7, 0.0576)
+    base = (1, 3, 5, 6, 7, 33103)
     for k in range(6):
         c = list(base)
-        c[k] = c[k] + (1e-15 if k == 5 else 1)
+        c[k] = c[k] + 1
         assert sfseed.uniform(*c) != sfseed.uniform(*base)
 
 
 def test_patch_adds_sf_uniform_and_the_parameter():
     p = (LIVE / "patches" / "enzo-sf-seed.patch").read_text()
     for s in ("+++ b/src/enzo/sf_uniform.F", "StarMakerRandomSeed = %\"ISYM", "&StarMakerRandomSeed",
-              "sf_uniform(sfseed, level", "sf_uniform.o", "call random_number(random)"):
+              "sf_uniform(sfseed, level", "sf_uniform.o", "call random_number(random)",
+              "&LevelCycleCount[level]", "+ k - 1, sfstep)"):
         assert s in p
 
 
