@@ -79,7 +79,12 @@ A second route, Torch (FLASH + AMUSE + PeTar), follows later.
    First version (2026-12-24) hashed the time's bits instead: two seed-1 runs then formed their
    parent in different cells at different times (0.058722 vs 0.058467), because Enzo's time drifts
    at round-off between runs (1e-15 within 5 cycles, 1e-10 by DD0037). Both found the same two
-   candidate cells as seed 2, so the gas itself agreed; only the draws did not pair. So coupled and control runs with one seed differ only where the
+   candidate cells as seed 2, so the gas itself agreed; only the draws did not pair.
+   **Checked 2026-12-26** (LevelCycleCount version, SEEDCHECK=1): both seed-1 runs formed the same
+   single parent: same cell (0.51416, 0.61768, 0.43896), same mass to 15 digits, one draw won each;
+   creation times 0.0584609 vs 0.0584602 (7e-7 code ~ 40 yr, under one finest step: Enzo's time
+   drift, which no longer matters). Seed 2: one parent in the same cell later (0.05863) and one in a
+   neighbouring cell (0.05911). So compare parents by cell and step, not by exact time. So coupled and control runs with one seed differ only where the
    coupling changed the gas (or the time steps), and other seeds give independent realisations to
    measure the scatter from chance alone. Built as `bin/enzo_seed.exe`
    (`sbatch --export=ALL,VARIANT=seed scripts/build_enzo.slurm`, which first checks the Fortran
