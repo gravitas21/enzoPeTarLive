@@ -14,6 +14,11 @@ One round, t0 -> t1 = t0 + round_Myr:
 Enzo's own motion of the stars within a round is discarded; how far it took them from where PeTar
 put them is logged each round (enzo_drift_*).
 
+With ``"control": true`` the same rounds run without coupling: Enzo restarts from its own output
+each round (its parents kept as Enzo particles, nothing written back) and steps 3-5 are skipped
+except the sampling (events.csv: the stars those parents would give). With the same seed and the
+same round boundaries as a coupled run, the two differ only through the coupling.
+
 OUT_DIR holds config.json, state.json (where to resume), rounds.csv (one line per round),
 events.csv (every star), parents.csv, stars.npz (the stars at the last round's end), gas/ and run/
 (the Enzo run folder: outputs, birth logs, Enzo logs). Outputs of every ``keep_every``-th round are
@@ -47,7 +52,7 @@ RESERVOIR_ID0 = 2 * 10**12
 DEFAULTS = dict(round_Myr=2.0 ** -6, end_Myr=4.2, bridge_dt_Myr=2.0 ** -8, dt_soft_Myr=2.0 ** -14,
                 epsilon_pc=0.0, r_out_pc=0.005, number_of_workers=1, channel_type="sockets",
                 gas_box=dict(centre_pc=None, half_pc=None, catalogue=None, cell_pc=0.25),
-                sampling={}, keep_every=8, stars="petar", sf_seed=None,
+                sampling={}, keep_every=8, stars="petar", sf_seed=None, control=False,
                 enzo_env="module purge; module load gcc/14.2.0 openmpi/5.0.7 hdf5/1.14.6; export OMP_NUM_THREADS=1 PMIX_MCA_gds=hash",
                 enzo_command="srun --mpi=pmix -n 12 {exe} -r {restart}")
 ROUND_COLUMNS = ["round", "t0_Myr", "t1_Myr", "enzo_s", "gas_s", "stars_s", "parents_new", "parent_mass_new",
@@ -167,6 +172,9 @@ class Loop:
             if [r["star_id"] for r in new] != [r["star_id"] for r in rows]:
                 raise RuntimeError("events.csv does not match re-sampling parents.csv")
         self.stars = self.new_stars()
+        if self.stars is None:
+            self.log(f"resumed control run at round {self.state['round']}, t = {self.state['time']:.5f} Myr")
+            return
         f = self.out / "stars" / f"round_{self.state['round']:04d}.npz"
         saved = dict(np.load(f)) if f.exists() else dict(id=np.zeros(0, np.int64))
         if self.state["round"] and not f.exists():
@@ -184,6 +192,8 @@ class Loop:
         return p
 
     def new_stars(self):
+        if self.config["control"]:
+            return None
         t0 = self.state["t_start"]
         if self.stars_factory:
             return self.stars_factory(self.config, t0)
@@ -251,6 +261,8 @@ class Loop:
                                    "is enzo_exe the patched build (bin/enzo_seed.exe)?")
 
         parents = births.new_parents(self.run_dir, st["log_sizes"], self.units, st["next_parent"])
+        if self.config["control"]:
+            return self.control_round(k, t0, t1, restart, o0, out1, o1, parents, enzo_s)
         p1 = o1.read_particles()
         n_enzo_parents = int((p1["id"] < STAR_ID0).sum())
         if n_enzo_parents != len(parents):
@@ -318,6 +330,36 @@ class Loop:
                  f"{len(s['id'])} stars ({s['mass'].sum():.1f} Msun), reservoirs {sum(r_m):.1f} Msun, "
                  f"Enzo drift median {row['enzo_drift_median_pc']:.2e} pc; "
                  f"Enzo {enzo_s:.0f} s, gas {gas_s:.0f} s, stars {stars_s:.0f} s")
+        return row
+
+    def control_round(self, k, t0, t1, restart, o0, out1, o1, parents, enzo_s):
+        """The rest of a control round: Enzo's output is the next restart as it is."""
+        st = self.state
+        n0, n1 = len(o0.read_particles()["id"]), len(o1.read_particles()["id"])
+        if n1 - n0 != len(parents):
+            raise RuntimeError(f"{n1 - n0} more particles in the output than in the restart, but "
+                               f"{len(parents)} new parents in the birth logs (did a parent leave the domain?)")
+        rows = self.sampler.add(parents, self.units) if parents else []
+        self.write_csv("events.csv", self.sampler.events, EVENT_COLUMNS)
+        self.write_csv("parents.csv", [dict(zip(PARENT_COLUMNS, [p.id, p.enzo_id, p.mode, p.time, p.mass,
+                                                                 *p.position, *p.velocity, p.cell_width,
+                                                                 p.metallicity])) for p in self.sampler.parents],
+                       PARENT_COLUMNS)
+        row = dict(zip(ROUND_COLUMNS, [k, t0, t1, round(enzo_s, 1), 0., 0., len(parents),
+                   sum(p.mass for p in parents), len(rows), sum(float(r["mass_Msun"]) for r in rows),
+                   0, 0., 0, 0., sum(p.mass for p in self.sampler.parents), 0, float("nan"), 0., 0.,
+                   str(out1.relative_to(self.out))]))
+        self.rounds.append(row)
+        self.write_csv("rounds.csv", self.rounds, ROUND_COLUMNS)
+        st.update(round=k + 1, time=t1, restart=str(out1.relative_to(self.out)),
+                  log_sizes=births.log_sizes(self.run_dir), next_parent=st["next_parent"] + len(parents))
+        self.save_state()
+        # keep the start, and the output of every keep_every-th round; the restart just used goes
+        # unless it is one of those (it is the output of round k - 1)
+        if k > 0 and not self.kept(k - 1):
+            shutil.rmtree(restart.parent, ignore_errors=True)
+        self.log(f"round {k} (control): t = {t1:.5f} Myr, +{len(parents)} parents "
+                 f"({n1} Enzo particles); Enzo {enzo_s:.0f} s")
         return row
 
     def kept(self, k):

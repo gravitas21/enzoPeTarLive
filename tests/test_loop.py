@@ -172,3 +172,32 @@ def test_start_output_must_be_empty(tmp_path):
     loop = Loop({**config(run), "start_dd": 2}, tmp_path / "out", enzo=FakeEnzo([]), stars_factory=BallisticStars)
     with pytest.raises(ValueError, match="already has particles"):
         loop.run(max_rounds=1)
+
+
+def test_control_run_keeps_enzo_parents(tmp_path):
+    """control: the same rounds, Enzo's own output as the next restart (parents stay Enzo particles),
+    the same parents and sampled events as the coupled run, resumable, pruned like the coupled run."""
+    run, t0 = enzo_run(tmp_path)
+    coupled = run_loop(tmp_path, "coupled", 5, FakeEnzo(schedule(t0)))
+    mk = lambda out: Loop(config(run, control=True), out, enzo=FakeEnzo(schedule(t0)),
+                          stars_factory=BallisticStars, log=lambda *_: None)
+    ctl = mk(tmp_path / "control")
+    ctl.run(max_rounds=5)
+    assert ctl.state["round"] == 5 and Path(ctl.state["restart"]).parts[1].startswith("DD")
+    p = final_particles(ctl)
+    assert len(p["id"]) == 8 and (p["id"] < STAR_ID0).all()
+    np.testing.assert_allclose(np.sort(p["mass"]), 10.0)
+    no_enzo_id = lambda rows: [{k: v for k, v in r.items() if k != "enzo_id"} for r in rows]
+    assert no_enzo_id(ctl.read_csv("parents.csv")) == no_enzo_id(coupled.read_csv("parents.csv"))
+    assert ctl.read_csv("events.csv") == coupled.read_csv("events.csv")
+    assert [r["parents_new"] for r in ctl.read_csv("rounds.csv")] == \
+           [r["parents_new"] for r in coupled.read_csv("rounds.csv")]
+    times = sorted(round((Output(q).time_myr - t0) / R) for q in outputs_in(ctl.out / "run"))
+    assert times == [0, 1, 3, 5]          # start, outputs of kept rounds 0, 2, 4 (at 1, 3, 5)
+    # in two goes
+    two = mk(tmp_path / "two")
+    two.run(max_rounds=2)
+    two = mk(tmp_path / "two")
+    two.run(max_rounds=3)
+    assert two.read_csv("parents.csv") == ctl.read_csv("parents.csv")
+    np.testing.assert_allclose(np.sort(final_particles(two)["mass"]), np.sort(p["mass"]))

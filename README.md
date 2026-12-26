@@ -100,9 +100,13 @@ A second route, Torch (FLASH + AMUSE + PeTar), follows later.
    checks, seed 1 twice (same parents) and seed 2 (different).
    The loop sets the seed with `sf_seed` (mode 15 config: 1) and stops if an output lacks it.
 3. Control run: DD0036 to 4.2 Myr with `enzo_seed.exe`, the same seed, and Enzo stopping at the
-   same round boundaries as the coupled run (draws depend on the time, and Enzo shortens steps to
+   same round boundaries as the coupled run (draws depend on the steps, and Enzo shortens steps to
    hit StopTime), but Enzo's own parents left in Enzo. This, not origins2, is the reference; (2a)
    says how far the rebuild alone drifts from origins2. More seeds for the scatter.
+   **Built 2026-12-26**: `"control": true` in the loop config (`configs/loop_mode15_control.json`):
+   each round restarts from Enzo's own output (no rewrite, no gas box, no PeTar); parents.csv,
+   events.csv (the stars they would give) and rounds.csv as in the coupled run.
+   `sbatch scripts/loop.slurm configs/loop_mode15_control.json /scratch/$USER/enzoPeTarLive/control15`
 4. The round driver (`enzolive/loop.py`), one round = dt:
    a. run Enzo from the last output to t + dt (StopTime edited in a copy of the parameter file);
    b. new parents from the birth logs (rows with creation_time in the round), removed from the output;
