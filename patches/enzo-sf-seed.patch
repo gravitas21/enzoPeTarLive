@@ -1,5 +1,29 @@
+diff --git a/src/enzo/EvolveHierarchy.C b/src/enzo/EvolveHierarchy.C
+index 6ae669a..6706332 100644
+--- a/src/enzo/EvolveHierarchy.C
++++ b/src/enzo/EvolveHierarchy.C
+@@ -43,6 +43,7 @@
+ #include "macros_and_parameters.h"
+ #include "typedefs.h"
+ #include "global_data.h"
++#include "StarParticleData.h"
+ #include "Fluxes.h"
+ #include "GridList.h"
+ #include "ExternalBoundary.h"
+@@ -511,6 +512,11 @@ int EvolveHierarchy(HierarchyEntry &TopGrid, TopGridData &MetaData,
+ */
+ #endif
+  
++    /* enzoPeTarLive: the seeded mode 15 draws are keyed on this and the level's step count.
++       The cycle number continues across restarts (InitialCycleNumber), LevelCycleCount does not
++       (it is read back only on a checkpoint restart). */
++    StarMakerTopCycle = MetaData.CycleNumber;
++
+     if (EvolveLevel(&MetaData, LevelArray, 0, dt, Exterior
+ #ifdef TRANSFER
+                 , ImplicitSolver
 diff --git a/src/enzo/Grid_StarParticleHandler.C b/src/enzo/Grid_StarParticleHandler.C
-index 5c1c0f2..0baf201 100644
+index 5c1c0f2..103e62d 100644
 --- a/src/enzo/Grid_StarParticleHandler.C
 +++ b/src/enzo/Grid_StarParticleHandler.C
 @@ -132,7 +132,8 @@ extern "C" void FORTRAN_NAME(star_maker12)(int *nx, int *ny, int *nz,
@@ -12,13 +36,24 @@ index 5c1c0f2..0baf201 100644
  //
  // magneto-Jeans SF
  extern "C" void FORTRAN_NAME(star_maker13)(int *nx, int *ny, int *nz,
-@@ -943,7 +944,8 @@ int grid::StarParticleHandler(HierarchyEntry* SubgridPointer, int level,
+@@ -930,6 +931,10 @@ int grid::StarParticleHandler(HierarchyEntry* SubgridPointer, int level,
+        //---- NEW B-regulated SF
+        NumberOfNewParticlesSoFar = NumberOfNewParticles;
+     
++       /* enzoPeTarLive: the step the seeded draws are keyed on: (top-grid cycle, level step),
++          unique over a run made of restarts (LevelCycleCount restarts from 0 in each run) */
++       if (sizeof(int) < 8) ENZO_FAIL("StarMakerRandomSeed needs integers-64");
++       int sfstep = (StarMakerTopCycle << 32) + LevelCycleCount[level];
+        FORTRAN_NAME(star_maker12)(
+         GridDimension, GridDimension+1, GridDimension+2,
+         BaryonField[DensNum], dmfield, temperature, BaryonField[Vel1Num],
+@@ -943,7 +948,8 @@ int grid::StarParticleHandler(HierarchyEntry* SubgridPointer, int level,
          &NumberOfNewParticles, tg->ParticlePosition[0], tg->ParticlePosition[1],
          tg->ParticlePosition[2], tg->ParticleVelocity[0], tg->ParticleVelocity[1],
          tg->ParticleVelocity[2], tg->ParticleMass, tg->ParticleAttribute[1], tg->ParticleAttribute[0],
 -        tg->ParticleAttribute[2], Bfieldx, Bfieldy, Bfieldz );
 +        tg->ParticleAttribute[2], Bfieldx, Bfieldy, Bfieldz, &StarMakerRandomSeed,
-+        &LevelCycleCount[level] );
++        &sfstep );
      
         for (i = NumberOfNewParticlesSoFar; i < NumberOfNewParticles; i++)
  	   tg->ParticleType[i] = NormalStarType;
@@ -47,26 +82,28 @@ index b81cfcb..6877b4b 100644
                    &StarMakerMinimumDynamicalTime);
      ret += sscanf(line, "StarMassEjectionFraction = %"FSYM,
 diff --git a/src/enzo/SetDefaultGlobalValues.C b/src/enzo/SetDefaultGlobalValues.C
-index b995a6e..5dc3a64 100644
+index b995a6e..96a03f5 100644
 --- a/src/enzo/SetDefaultGlobalValues.C
 +++ b/src/enzo/SetDefaultGlobalValues.C
-@@ -596,6 +596,7 @@ int SetDefaultGlobalValues(TopGridData &MetaData)
+@@ -596,6 +596,8 @@ int SetDefaultGlobalValues(TopGridData &MetaData)
    StarMakerTimeIndependentFormation = FALSE;
    StarMakerMassEfficiency          = 1;
    StarMakerMinimumMass             = 1.0e9;        // in solar masses
 +  StarMakerRandomSeed              = 0;            // enzoPeTarLive: 0 = clock seed
++  StarMakerTopCycle                = 0;            // enzoPeTarLive: set each top-grid step
    StarMakerMinimumDynamicalTime    = 1.0e6;        // in years
    StarMassEjectionFraction         = 0.25;
    StarMetalYield                   = 0.02;
 diff --git a/src/enzo/StarParticleData.h b/src/enzo/StarParticleData.h
-index b616c53..fc60838 100644
+index b616c53..f694d7e 100644
 --- a/src/enzo/StarParticleData.h
 +++ b/src/enzo/StarParticleData.h
-@@ -54,6 +54,7 @@ SPEXTERN float StarMakerMaximumFractionCell;
+@@ -54,6 +54,8 @@ SPEXTERN float StarMakerMaximumFractionCell;
  SPEXTERN float StarMakerSHDensityThreshold;
  SPEXTERN float StarMakerMassEfficiency;
  SPEXTERN float StarMakerMinimumMass;
 +SPEXTERN int StarMakerRandomSeed;  // enzoPeTarLive: mode 15 draws; 0 = clock seed
++SPEXTERN int StarMakerTopCycle;    // enzoPeTarLive: MetaData.CycleNumber of the top-grid step under way
  SPEXTERN float StarMakerMinimumDynamicalTime;
  SPEXTERN float StarMassEjectionFraction;
  SPEXTERN float StarMetalYield;
@@ -85,22 +122,23 @@ index 45a2930..f7d7e40 100644
    fprintf(fptr, "StarMassEjectionFraction              = %"GSYM"\n",
 diff --git a/src/enzo/sf_uniform.F b/src/enzo/sf_uniform.F
 new file mode 100644
-index 0000000..40fec8a
+index 0000000..b99f3bd
 --- /dev/null
 +++ b/src/enzo/sf_uniform.F
-@@ -0,0 +1,69 @@
+@@ -0,0 +1,70 @@
 +#include "fortran.def"
 +c=======================================================================
 +c  SF_UNIFORM: reproducible uniform deviate in (0,1) for stochastic star
 +c  formation (enzoPeTarLive patch, not in origins2).
 +c
 +c  A counter-based draw: a hash of (seed, level, the cell's global index
-+c  on its level, the level's step count LevelCycleCount), so a given
-+c  cell at a given step draws the same number in any run with the same
-+c  seed, whatever the other cells, the number of ranks, the grid layout
-+c  or the restarts (Enzo saves and restores LevelCycleCount). The step
-+c  count, not the time: Enzo's time drifts at round-off between runs
-+c  (MPI reduction order), and a hash of the time's bits would not pair.
++c  on its level, step), step = CycleNumber * 2**32 + LevelCycleCount:
++c  the top-grid cycle (continues across restarts) and the level's step
++c  count in this run (restarts from 0 after a plain restart). So a cell
++c  at a given step draws the same number in any run with the same seed,
++c  whatever the other cells, the ranks or the grid layout, and no two
++c  steps of a run made of restarts share draws. Steps, not the time:
++c  Enzo's time drifts at round-off between runs (MPI reduction order).
 +c  Used by star_maker12 when StarMakerRandomSeed is not 0.
 +c
 +c  The hash chains murmur3's 32-bit finaliser over the words; all
@@ -159,7 +197,7 @@ index 0000000..40fec8a
 +      return
 +      end
 diff --git a/src/enzo/star_maker12.F b/src/enzo/star_maker12.F
-index 9cc6769..4f247b8 100644
+index 9cc6769..009abcf 100644
 --- a/src/enzo/star_maker12.F
 +++ b/src/enzo/star_maker12.F
 @@ -16,7 +16,7 @@ c
@@ -176,7 +214,7 @@ index 9cc6769..4f247b8 100644
        R_PREC    odthresh, masseff, smthresh, mintdyn
        R_PREC    Bx(nx,ny,nz), By(nx,ny,nz), Bz(nx,ny,nz)
 +c     enzoPeTarLive: StarMakerRandomSeed; 0 = clock-seeded random_number as before;
-+c     sfstep = LevelCycleCount(level), the step the draws are keyed on
++c     sfstep = CycleNumber * 2**32 + LevelCycleCount(level), the draws' key
 +      INTG_PREC sfseed, sfstep
 +      R_PREC    sf_uniform
 +      external  sf_uniform

@@ -71,11 +71,15 @@ A second route, Torch (FLASH + AMUSE + PeTar), follows later.
 2b. Seeded star formation (**decided 2026-12-24**, only in enzoPeTarLive's build, never origins2):
    `patches/enzo-sf-seed.patch` adds `StarMakerRandomSeed` (default 0 = the clock, as origins2).
    With a seed s != 0, mode 15's draw for a cell is `sf_uniform(s, level, global cell index,
-   LevelCycleCount[level])`, a hash (`sf_uniform.F`; Python reference and checks in
+   step)`, step = CycleNumber * 2^32 + LevelCycleCount[level], a hash (`sf_uniform.F`; Python reference and checks in
    `enzolive/sfseed.py`). Star formation stays stochastic with the same rule and probabilities; only
    the numbers are reproducible: the same cell at the same step draws the same number in any run with
-   the same seed, whatever the other cells, ranks, grid layout or restarts (Enzo saves and restores
-   LevelCycleCount in every output; DD0036 has 5159/13583/27535/33103 for levels 0-3).
+   the same seed, whatever the other cells, ranks or grid layout, and no two steps of a run made of
+   restarts share draws. The top-grid CycleNumber continues across restarts (InitialCycleNumber);
+   LevelCycleCount is saved in every output but read back only on a checkpoint restart
+   (`Group_ReadAllData.C`), so after a plain `-r` restart it starts from 0 (DD0036 from the
+   continuous origins2 run has 5159/13583/27535/33103; loop trial 2's DD0037 has 34/102/199/268,
+   round 0 alone). Not restored instead: the hydro uses LevelCycleCount too.
    First version (2026-12-24) hashed the time's bits instead: two seed-1 runs then formed their
    parent in different cells at different times (0.058722 vs 0.058467), because Enzo's time drifts
    at round-off between runs (1e-15 within 5 cycles, 1e-10 by DD0037). Both found the same two
@@ -84,7 +88,11 @@ A second route, Torch (FLASH + AMUSE + PeTar), follows later.
    single parent: same cell (0.51416, 0.61768, 0.43896), same mass to 15 digits, one draw won each;
    creation times 0.0584609 vs 0.0584602 (7e-7 code ~ 40 yr, under one finest step: Enzo's time
    drift, which no longer matters). Seed 2: one parent in the same cell later (0.05863) and one in a
-   neighbouring cell (0.05911). So compare parents by cell and step, not by exact time. So coupled and control runs with one seed differ only where the
+   neighbouring cell (0.05911). So compare parents by cell and step, not by exact time.
+   **Second fix 2026-12-26** (after loop trial 2): that version keyed on LevelCycleCount alone, which
+   restarts from 0 each round, so every round of the loop drew the same numbers in a cell (a cell
+   with unlucky draws would never form a star). Now keyed on (CycleNumber, LevelCycleCount): rebuild
+   and rerun the seed check (single runs, so the same result is expected, with new numbers). So coupled and control runs with one seed differ only where the
    coupling changed the gas (or the time steps), and other seeds give independent realisations to
    measure the scatter from chance alone. Built as `bin/enzo_seed.exe`
    (`sbatch --export=ALL,VARIANT=seed scripts/build_enzo.slurm`, which first checks the Fortran

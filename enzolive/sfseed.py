@@ -2,10 +2,13 @@
 
 With StarMakerRandomSeed = s != 0, a cell that would form less than StarMakerMinimumMass in one step
 forms a parent if  uniform(s, level, ix, iy, iz, step) <= (its expected mass) / StarMakerMinimumMass,
-where (ix, iy, iz) is the cell's global index on its level and step the level's LevelCycleCount
-(saved in every output). The same cell at the same step draws the same number in every run with
+where (ix, iy, iz) is the cell's global index on its level and step = step(CycleNumber,
+LevelCycleCount[level]). The same cell at the same step draws the same number in every run with
 the same seed. Not the time: it drifts at round-off between runs (first version, 2026-12-24, keyed
-on the time's bits, and two seed-1 runs formed different parents).
+on the time's bits, and two seed-1 runs formed different parents). Not LevelCycleCount alone
+(second version): Enzo reads it back only on a checkpoint restart, so it restarts from 0 in every
+round of the loop and each round would repeat the draws of the last; the top-grid cycle number
+continues across restarts (InitialCycleNumber).
 
     python3 -m enzolive.sfseed check ENZO_SRC   # compile sf_uniform.F there with gfortran, compare
 
@@ -29,6 +32,11 @@ def fmix32(h):
     h = (h * 0xC2B2AE35) & M32
     h ^= h >> 16
     return h
+
+
+def step(top_cycle, level_count):
+    """The patched Enzo's draw key: (StarMakerTopCycle << 32) + LevelCycleCount[level]."""
+    return (top_cycle << 32) + level_count
 
 
 def uniform(seed, level, ix, iy, iz, step):
